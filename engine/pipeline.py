@@ -21,7 +21,12 @@ from engine.explainer_script_generator import (
     generate_explainer_topic,
     get_scheduled_slot_topic,
 )
-from engine.image_curator import CuratedPhoto, curate_photos_for_scenes
+from engine.image_curator import (
+    FALLBACK_EDITORIAL_PHOTOS,
+    CuratedPhoto,
+    curate_photos_for_scenes,
+    search_wikimedia_photo,
+)
 from engine.lofi_synthesizer import generate_lofi_background_music
 from engine.meta_publisher import ensure_publish_sources, fetch_eligible_newsroom_item, publish_reel
 from engine.news_fetcher import RawNewsItem, fetch_latest_news
@@ -122,6 +127,41 @@ def run_explainer_pipeline(
 
         logger.info("Topic ready: %s (%d beats)", topic.title, len(topic.beats))
 
+        # Stage 1b: Curate 1-2 rights-cleared real photos for taped photo_card beats
+        def _topic_photo_queries(title_text: str) -> tuple[str, str]:
+            t = title_text.lower()
+            if any(k in t for k in ("ทอง", "gold")):
+                return ("Gold bullion bars", "Gold ingots")
+            if any(k in t for k in ("บ้าน", "คอนโด", "รีไฟแนนซ์", "อสังหา")):
+                return ("Modern residential house", "Bank of Thailand Bangkok")
+            if any(k in t for k in ("น้ำมัน", "ดีเซล", "เบนซิน", "ค่าไฟ")):
+                return ("Gasoline fuel pump", "Electrical substation")
+            if any(k in t for k in ("แบงก์ชาติ", "ดอกเบี้ย", "หนี้", "กนง", "สินเชื่อ")):
+                return ("Bank of Thailand Bangkok", "Thai baht banknotes")
+            if any(k in t for k in ("ai", "ชิป", "คอม", "เทคโนโลยี")):
+                return ("Microchip semiconductor", "Data center server")
+            return ("Bank of Thailand Bangkok", "Stock market trading")
+
+        curated_explainer_photos: list[CuratedPhoto] = []
+        try:
+            q1, q2 = _topic_photo_queries(f"{topic.title} {topic.category}")
+            photos_dir = work_dir / "photos"
+            photos_dir.mkdir(parents=True, exist_ok=True)
+            for idx, (beat_id_target, query, cap) in enumerate(
+                [("hook", q1, topic.category or "ภาพประกอบข่าว"), ("math", q2, "ข้อมูลเปรียบเทียบ")],
+                start=1,
+            ):
+                p = search_wikimedia_photo(query, photos_dir, idx)
+                if p:
+                    curated_explainer_photos.append(p)
+                    for b in topic.beats:
+                        if b.beat_id == beat_id_target:
+                            b.photo_path = p.local_path
+                            b.photo_caption = cap
+                            break
+        except Exception as photo_err:
+            logger.warning("Real photo curation skipped: %s", photo_err)
+
         # Synthesize narration across all beats with 100% single-voice consistency & 1-call quota efficiency
         logger.info("Stage 2: Synthesizing consistent neural Thai narration across all beats...")
         beat_audios: list[Path] = [
@@ -187,10 +227,10 @@ def run_explainer_pipeline(
                 topic.title,
             )
 
-            photos = [
+            photos = curated_explainer_photos or [
                 CuratedPhoto(
                     local_path=final_output,
-                    image_url=s.get("imageUrl", "https://upload.wikimedia.org/wikipedia/commons/thumb/6/66/Gold_bars.jpg/1280px-Gold_bars.jpg"),
+                    image_url=s.get("imageUrl", FALLBACK_EDITORIAL_PHOTOS[0]["imageUrl"]),
                     source_url=s.get("imageSourceUrl") or s.get("url", news_source_url),
                     credit=s.get("credit", "Wikimedia Commons / CC0"),
                     license_name=s.get("imageLicense", "CC0 1.0"),
