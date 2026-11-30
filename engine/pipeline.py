@@ -31,6 +31,7 @@ from engine.image_curator import (
 )
 from engine.lofi_synthesizer import generate_lofi_background_music
 from engine.meta_publisher import ensure_publish_sources, fetch_eligible_newsroom_item, publish_reel
+from engine.youtube_publisher import publish_youtube_short_if_configured
 from engine.news_fetcher import RawNewsItem, fetch_latest_news
 from engine.script_generator import ProcessedStory, generate_story_script
 from engine.video_renderer import render_full_video
@@ -39,6 +40,28 @@ from engine.whiteboard_renderer import render_complete_whiteboard_explainer
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
 logger = logging.getLogger(__name__)
+
+
+def _publish_video_channels(
+    video_path: Path,
+    story: ProcessedStory,
+    photos: list[CuratedPhoto],
+) -> tuple[str, str]:
+    """Publishes to Facebook Reels (required) and YouTube Shorts (optional if configured)."""
+    fb_error: Exception | None = None
+    post_url = "error"
+    try:
+        post_url = publish_reel(video_path, story, photos)
+        logger.info("Facebook publish result: %s", post_url)
+    except Exception as exc:
+        fb_error = exc
+
+    youtube_url = publish_youtube_short_if_configured(video_path, story)
+    logger.info("YouTube publish result: %s", youtube_url)
+
+    if fb_error is not None:
+        raise fb_error
+    return post_url, youtube_url
 
 
 def run_explainer_pipeline(
@@ -241,8 +264,9 @@ def run_explainer_pipeline(
 
         # Stage 5: Publish if requested
         post_url = "render_only"
+        youtube_url = "render_only"
         if publish:
-            logger.info("Stage 5: Publishing Explainer Reel to Facebook...")
+            logger.info("Stage 5: Publishing Explainer Reel to Facebook & YouTube Shorts...")
             story_metadata = {}
             if active_item_id:
                 story_metadata["item_id"] = active_item_id
@@ -277,8 +301,7 @@ def run_explainer_pipeline(
                 for s in final_sources
                 if s.get("imageUrl")
             ]
-            post_url = publish_reel(final_output, explainer_story, photos)
-            logger.info("Publish result: %s", post_url)
+            post_url, youtube_url = _publish_video_channels(final_output, explainer_story, photos)
 
         return {
             "title": topic.title,
@@ -286,6 +309,7 @@ def run_explainer_pipeline(
             "video_size": str(final_output.stat().st_size),
             "duration": f"{total_voice_dur:.1f}s",
             "publish_url": post_url,
+            "youtube_url": youtube_url,
         }
 
 
@@ -334,13 +358,15 @@ def run_pipeline(
         shutil.copy2(temp_video, final_output)
 
         post_url = "render_only"
+        youtube_url = "render_only"
         if publish:
-            logger.info("Stage 5: Publishing Reel to Facebook...")
-            post_url = publish_reel(final_output, story, photos)
+            logger.info("Stage 5: Publishing Reel to Facebook & YouTube Shorts...")
+            post_url, youtube_url = _publish_video_channels(final_output, story, photos)
 
         return {
             "title": story.title,
             "video_path": str(final_output),
             "video_size": str(final_output.stat().st_size),
             "publish_url": post_url,
+            "youtube_url": youtube_url,
         }

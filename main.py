@@ -84,6 +84,8 @@ def main() -> None:
     if "duration" in result:
         print(f"Duration: {result['duration']}")
     print(f"Publish Status: {result['publish_url']}")
+    if result.get("youtube_url"):
+        print(f"YouTube Status: {result['youtube_url']}")
     print("=" * 60)
 
 
