@@ -335,15 +335,15 @@ def _build_sketch_pages_from_topic(topic: ExplainerTopic) -> list[dict[str, Any]
                 "text": title_str,
                 "highlight_text": _trim_text(beat.title, 20),
                 "highlight_color": hl_color,
-                "y": 200,
-                "size": 66,
+                "y": 195,
+                "size": 64,
             })
             step1_elems.append({
                 "kind": "sketch_icon",
                 "icon": "megaphone",
-                "x": 370,
-                "y": 335,
-                "scale": 1.2,
+                "x": 385,
+                "y": 310,
+                "scale": 1.05,
             })
             chk_colors = [HIGHLIGHT_YELLOW, HIGHLIGHT_BLUE, HIGHLIGHT_GREEN]
             chk_items = []
@@ -356,15 +356,14 @@ def _build_sketch_pages_from_topic(topic: ExplainerTopic) -> list[dict[str, Any]
             step2_elems.append({
                 "kind": "checklist",
                 "items": chk_items,
-                "y": 595,
+                "y": 530,
             })
             step2_elems.append({
-                "kind": "stamp",
-                "text": "คอมเมนต์คุยกันเลย!",
-                "color": ACCENT_RED,
-                "rotate": 5,
-                "x": 540,
-                "y": 1005,
+                "kind": "follow_banner",
+                "button_text": "+ กดติดตาม (Follow)",
+                "title": "คิดให้คุ้ม",
+                "subtitle": "ไม่พลาดข่าวร้อน & ตัวเลขจริงทุกวัน • คอมเมนต์คุยกันเลย!",
+                "y": 905,
             })
 
         elif beat.beat_id == "math":
@@ -616,6 +615,24 @@ def _render_element_html(el: dict[str, Any], el_id: str) -> tuple[str, dict[str,
             {"x1": x + 20, "y1": y + 25, "x2": x + 200, "y2": y + 55},
         )
 
+    if kind == "follow_banner":
+        btn = html.escape(str(el.get("button_text", "+ กดติดตาม (Follow)")))
+        title = html.escape(str(el.get("title", "คิดให้คุ้ม")))
+        sub = html.escape(str(el.get("subtitle", "ไม่พลาดตัวเลขจริงทุกวัน!")))
+        y = int(el.get("y", 905))
+        return (
+            f'<div id="{el_id}" class="el-node el-follow-banner" style="top:{y}px;">'
+            f'  <div class="follow-card">'
+            f'    <div class="follow-top">'
+            f'      <span class="follow-btn">{btn}</span>'
+            f'      <span class="follow-brand">เพจ {title}</span>'
+            f'    </div>'
+            f'    <div class="follow-sub">{sub}</div>'
+            f'  </div>'
+            f'</div>',
+            {"x1": 160, "y1": y + 40, "x2": 860, "y2": y + 115},
+        )
+
     # bullet_card default
     badge = html.escape(str(el.get("badge", "ประเด็นสำคัญ")))
     title = html.escape(str(el.get("title", "")))
@@ -713,7 +730,20 @@ html, body {{
   font-family: 'HandBold', sans-serif; font-size: 30px; letter-spacing: 0.5px;
   background: rgba(255,250,240,0.88); box-shadow: 3px 4px 0 rgba(42,33,27,0.12);
 }}
-.el-stat-box, .el-bullet-card, .el-checklist {{ left: 72px; right: 92px; }}
+.el-stat-box, .el-bullet-card, .el-checklist, .el-follow-banner {{ left: 72px; right: 92px; }}
+.follow-card {{
+  background: #FFF8E6; border: 3.5px solid #2A211B; border-radius: 22px;
+  padding: 18px 26px; box-shadow: 6px 8px 0 rgba(42,33,27,0.15);
+  display: flex; flex-direction: column; gap: 10px; align-items: center;
+}}
+.follow-top {{ display: flex; align-items: center; gap: 16px; flex-wrap: wrap; justify-content: center; }}
+.follow-btn {{
+  background: #D94F3D; color: #FFFFFF; font-family: 'SubBold', sans-serif;
+  font-size: 30px; padding: 8px 22px; border-radius: 999px; border: 3px solid #2A211B;
+  box-shadow: 3px 4px 0 rgba(42,33,27,0.18);
+}}
+.follow-brand {{ font-family: 'HandBold', sans-serif; font-size: 36px; color: #2A211B; }}
+.follow-sub {{ font-family: 'SubMedium', sans-serif; font-size: 27px; color: #4A3D33; text-align: center; }}
 .sketch-card {{
   position: relative; background: #FAF6EE; border: 3.5px solid #2A211B;
   border-radius: 22px 18px 24px 16px; padding: 26px 32px;
