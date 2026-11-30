@@ -186,21 +186,50 @@ def select_doodle_for_text(text: str) -> str:
     return "money_bag"
 
 
+def _infer_seo_hashtags(title: str, summary: str) -> list[str]:
+    text = f"{title} {summary}".lower()
+    tags = ["#คิดให้คุ้ม"]
+    keyword_tags = [
+        (("ทอง", "ทองคำ", "gold"), ["#ราคาทองวันนี้", "#ทองคำ"]),
+        (("แบงก์ชาติ", "ธปท", "กนง", "ดอกเบี้ย"), ["#แบงก์ชาติ", "#ดอกเบี้ย"]),
+        (("หนี้", "บัตรเครดิต", "bnpl", "ผ่อน"), ["#แก้หนี้ครัวเรือน", "#การเงินส่วนบุคคล"]),
+        (("บ้าน", "คอนโด", "รีไฟแนนซ์", "กู้บ้าน"), ["#ผ่อนบ้าน", "#อสังหาริมทรัพย์"]),
+        (("น้ำมัน", "เบนซิน", "ดีเซล", "ค่าไฟ", "พลังงาน"), ["#ราคาน้ำมัน", "#ค่าครองชีพ"]),
+        (("ภาษี", "ลดหย่อน", "ประกันสังคม"), ["#ภาษี", "#วางแผนการเงิน"]),
+        (("หุ้น", "set", "ลงทุน", "กองทุน"), ["#ลงทุน", "#ตลาดหุ้น"]),
+        (("sme", "ธุรกิจ", "ส่งออก"), ["#SME", "#เศรษฐกิจไทย"]),
+        (("มิจฉาชีพ", "ดูดเงิน", "สแกม"), ["#เตือนภัยการเงิน", "#มิจฉาชีพ"]),
+        (("ai", "ชิป", "เทค"), ["#AI", "#เศรษฐกิจดิจิทัล"]),
+    ]
+    for kws, tlist in keyword_tags:
+        if any(k in text for k in kws):
+            for t in tlist:
+                if t not in tags:
+                    tags.append(t)
+        if len(tags) >= 6:
+            break
+
+    for base in ("#ข่าวเศรษฐกิจวันนี้", "#ข่าวด่วนการเงิน", "#เห็นตัวเลขจริงก่อนตัดสินใจ"):
+        if base not in tags and len(tags) < 7:
+            tags.append(base)
+    return tags
+
+
 def build_seo_caption(title: str, summary: str, math_points: list[str], hashtags: list[str] | None = None) -> str:
     """Builds a high-converting Facebook Reels SEO caption."""
-    tags = hashtags or ["#คิดให้คุ้ม", "#สรุปข่าวเศรษฐกิจ", "#ข่าวการเงิน", "#การเงินส่วนบุคคล", "#เห็นตัวเลขจริงก่อนตัดสินใจ"]
-    tag_str = " ".join(tags[:5])
+    tags = hashtags or _infer_seo_hashtags(title, summary)
+    tag_str = " ".join(tags[:7])
 
     points_str = "\n".join(f"• {p}" for p in math_points if p)
     if not points_str:
         points_str = "• ติดตามตัวเลขและความคุ้มค่าแบบเจาะลึกได้ในคลิปนี้"
 
     return (
-        f"{title.strip()} 📊💡\n\n"
+        f"🚨 {title.strip()} 📊💡\n\n"
         f"{summary.strip()}\n\n"
         f"🔍 ตัวเลขจริงที่ต้องรู้:\n"
         f"{points_str}\n\n"
-        f"คิดให้คุ้ม อยากชวนทุกคนมาแลกเปลี่ยนความคิดเห็นกันครับ คุณมองเรื่องนี้ยังไง คอมเมนต์บอกเราได้เลย!\n\n"
+        f"💬 คุณมองประเด็นนี้กระทบเงินในกระเป๋าเรายังไง? คอมเมนต์คุยกันได้เลยครับ 👇\n\n"
         f"{tag_str}"
     )
 
@@ -372,7 +401,12 @@ def deterministic_news_to_explainer(news_item: dict[str, Any]) -> ExplainerTopic
     if raw_caption and len(raw_caption) >= 60:
         caption = raw_caption
     else:
-        math_points = [c_hook_1, c_mech_1, c_warn_1]
+        math_points: list[str] = []
+        for cand in (c_hook_1, c_mech_2, c_warn_1, c_hook_2):
+            if cand and cand not in math_points:
+                math_points.append(cand)
+            if len(math_points) >= 3:
+                break
         caption = build_seo_caption(clean_title, summary, math_points)
 
     return ExplainerTopic(

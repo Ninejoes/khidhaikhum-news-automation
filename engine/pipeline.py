@@ -10,6 +10,7 @@ from __future__ import annotations
 import argparse
 import logging
 import os
+import re
 import shutil
 import tempfile
 import time
@@ -91,18 +92,40 @@ def run_explainer_pipeline(
                 except Exception as d1_err:
                     logger.warning("Failed querying Newsroom queue: %s", d1_err)
 
-            # Step B: If Newsroom queue is empty, query live economic RSS feeds
+            # Step B: If Newsroom queue is empty, query live hot/SEO economic & trending RSS feeds
             if not news_item_dict:
-                logger.info("No unposted news in D1 queue. Checking live economic RSS feeds...")
+                logger.info("No unposted news in D1 queue. Ranking hottest & highest-SEO live news...")
                 try:
                     rss_items = fetch_latest_news()
                     if rss_items:
+                        # Avoid repeating titles already posted recently in Newsroom D1
+                        recent_norm_titles: set[str] = set()
+                        if newsroom_url:
+                            try:
+                                import requests as _req
+                                _hdrs = {"OAI-Sites-Authorization": f"Bearer {siwc_token}"} if siwc_token else {}
+                                _resp = _req.get(f"{newsroom_url.rstrip('/')}/api/news", headers=_hdrs, timeout=8)
+                                if _resp.ok:
+                                    _rows = _resp.json() if isinstance(_resp.json(), list) else (_resp.json().get("items") or [])
+                                    for _r in _rows[:20]:
+                                        _t = re.sub(r"[^\wก-๙]+", "", str(_r.get("title", "")).lower())[:36]
+                                        if _t:
+                                            recent_norm_titles.add(_t)
+                            except Exception:
+                                pass
+
                         top_rss = rss_items[0]
+                        for cand in rss_items:
+                            cand_norm = re.sub(r"[^\wก-๙]+", "", cand.title.lower())[:36]
+                            if cand_norm and cand_norm not in recent_norm_titles:
+                                top_rss = cand
+                                break
+
                         news_item_dict = {
                             "id": f"rss_{int(time.time())}",
                             "title": top_rss.title,
                             "summary": top_rss.summary,
-                            "impact": "กระทบต่อต้นทุนและเงินในกระเป๋าที่เราต้องวางแผน",
+                            "impact": "กระทบต่อต้นทุน ค่าครองชีพ และเงินในกระเป๋าที่เราต้องวางแผนล่วงหน้า",
                             "script": top_rss.summary,
                             "category": top_rss.category,
                             "sources": [{"name": top_rss.source_name, "url": top_rss.link}],
@@ -110,7 +133,11 @@ def run_explainer_pipeline(
                         active_sources = news_item_dict["sources"]
                         news_source_name = top_rss.source_name
                         news_source_url = top_rss.link
-                        logger.info("Selected fresh news from RSS: %s", top_rss.title[:40])
+                        logger.info(
+                            "Selected hottest news (score=%s): %s",
+                            top_rss.metadata.get("hot_score", "?"),
+                            top_rss.title[:50],
+                        )
                 except Exception as rss_err:
                     logger.warning("Failed fetching live RSS news: %s", rss_err)
 

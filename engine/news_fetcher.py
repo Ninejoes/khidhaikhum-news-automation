@@ -1,22 +1,35 @@
-"""News fetcher module.
+"""News fetcher module with hot-trend & SEO scoring across Thai news feeds.
 
-Fetches current economic, financial, and market news from reputable Thai sources
-via RSS feeds or public news APIs, returning structured items.
+Prioritizes the hottest breaking economic, consumer-impact, and trending Thai
+stories regardless of time-slot theme.
 """
 from __future__ import annotations
 
 import html
 import logging
 import re
+import xml.etree.ElementTree as ET
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
+from email.utils import parsedate_to_datetime
 from typing import Any
-import xml.etree.ElementTree as ET
 import requests
 
 logger = logging.getLogger(__name__)
 
 DEFAULT_FEEDS = [
+    {
+        "name": "Google News TH (Business & Finance)",
+        "url": "https://news.google.com/topics/CAAqJggKIiBDQkFTRWdvSUwyMHZNRGx6TVdZU0F3SjBhQU0vQnlnQ2lnQVAB?hl=th&gl=TH&ceid=TH:th",
+        "rss": "https://news.google.com/rss/headlines/section/topic/BUSINESS?hl=th&gl=TH&ceid=TH:th",
+        "category": "ข่าวร้อนเศรษฐกิจและการเงิน",
+    },
+    {
+        "name": "Google News TH (Top Trending)",
+        "url": "https://news.google.com/?hl=th&gl=TH&ceid=TH:th",
+        "rss": "https://news.google.com/rss?hl=th&gl=TH&ceid=TH:th",
+        "category": "กระแสร้อนประเทศไทย",
+    },
     {
         "name": "มติชน เศรษฐกิจ & การเงิน",
         "url": "https://www.matichon.co.th/economy",
@@ -36,12 +49,55 @@ DEFAULT_FEEDS = [
         "category": "นโยบายการเงินและเศรษฐกิจ",
     },
     {
-        "name": "Thai PBS เศรษฐกิจ",
+        "name": "Thai PBS ข่าวเด่น",
         "url": "https://www.thaipbs.or.th/news/economy",
-        "rss": "https://www.thaipbs.or.th/rss/economy.xml",
-        "category": "เศรษฐกิจทั่วไป",
+        "rss": "https://www.thaipbs.or.th/rss/news",
+        "category": "เศรษฐกิจและกระแสสังคม",
     },
 ]
+
+# High-search-volume SEO & consumer-impact Thai keywords
+HOT_SEO_KEYWORDS: dict[str, float] = {
+    "ทองคำ": 5.5,
+    "ราคาทอง": 5.5,
+    "ทอง": 4.0,
+    "ดอกเบี้ย": 5.5,
+    "กนง": 5.0,
+    "แบงก์ชาติ": 5.0,
+    "ธปท": 4.5,
+    "แก้หนี้": 5.5,
+    "หนี้ครัวเรือน": 5.5,
+    "บัตรเครดิต": 5.0,
+    "bnpl": 5.0,
+    "ผ่อน": 4.0,
+    "กู้บ้าน": 5.0,
+    "รีไฟแนนซ์": 5.0,
+    "ค่าไฟ": 5.5,
+    "น้ำมัน": 5.0,
+    "ดีเซล": 4.5,
+    "เบนซิน": 4.5,
+    "ภาษี": 5.0,
+    "ลดหย่อน": 5.0,
+    "เงินเฟ้อ": 4.5,
+    "ค่าครองชีพ": 5.0,
+    "ค่าแรง": 4.5,
+    "ขึ้นราคา": 5.0,
+    "ลดราคา": 4.0,
+    "แจกเงิน": 5.0,
+    "สวัสดิการ": 4.5,
+    "ประกันสังคม": 4.5,
+    "มิจฉาชีพ": 5.0,
+    "ดูดเงิน": 5.5,
+    "สแกม": 4.5,
+    "เงินบาท": 4.0,
+    "หุ้น": 3.5,
+    "ai": 3.5,
+    "sme": 3.5,
+    "ส่งออก": 3.5,
+    "gdp": 3.5,
+}
+
+URGENCY_TRIGGERS = ("ด่วน", "ล่าสุด", "พุ่ง", "ร่วง", "ทะลุ", "คุมเข้ม", "มาตรการ", "เตือน", "วันสุดท้าย", "ปรับขึ้น", "ปรับลด")
 
 
 @dataclass
@@ -64,6 +120,60 @@ def _clean_html_text(raw: str) -> str:
     return re.sub(r"\s+", " ", txt).strip()
 
 
+def _normalize_title_key(title: str) -> str:
+    base = re.sub(r"\s+-\s+[^-]+$", "", title).strip().lower()
+    base = re.sub(r"[^\wก-๙]+", "", base)
+    return base[:48]
+
+
+def _freshness_score(pub_str: str) -> float:
+    if not pub_str:
+        return 0.0
+    try:
+        dt = parsedate_to_datetime(pub_str)
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+        age_hours = max(0.0, (datetime.now(timezone.utc) - dt).total_seconds() / 3600.0)
+        if age_hours <= 3:
+            return 14.0
+        if age_hours <= 8:
+            return 10.0
+        if age_hours <= 24:
+            return 6.0
+        if age_hours <= 48:
+            return 2.0
+        return -4.0
+    except Exception:
+        return 0.0
+
+
+def score_hot_news(item: RawNewsItem) -> float:
+    """Scores a story by freshness, Thai SEO search interest, numbers, and breaking urgency."""
+    combined = f"{item.title} {item.summary[:300]}".lower()
+    title_lower = item.title.lower()
+
+    score = _freshness_score(item.published_at)
+
+    for kw, weight in HOT_SEO_KEYWORDS.items():
+        if kw in title_lower:
+            score += weight * 1.3
+        elif kw in combined:
+            score += weight * 0.8
+
+    for trig in URGENCY_TRIGGERS:
+        if trig in title_lower:
+            score += 2.0
+
+    if re.search(r"\d+(?:[.,]\d+)?\s*(?:%|เปอร์เซ็นต์|บาท|ล้าน|แสน|หมื่น|พัน|จุด|ปี|วัน)", item.title):
+        score += 3.5
+
+    # Penalize purely routine price-ticker posts without deeper story context unless very fresh
+    if item.title.startswith("ราคาน้ำมันวันนี้") and len(item.summary) < 180:
+        score -= 3.0
+
+    return round(score, 2)
+
+
 def fetch_news_from_rss(rss_url: str, source_name: str, category: str, timeout: int = 15) -> list[RawNewsItem]:
     headers = {
         "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
@@ -77,9 +187,13 @@ def fetch_news_from_rss(rss_url: str, source_name: str, category: str, timeout: 
             return items
 
         root = ET.fromstring(resp.content)
-        # Standard RSS 2.0 has <channel><item>...
-        for item in root.findall(".//item")[:15]:
-            title = _clean_html_text(item.findtext("title") or "")
+        for item in root.findall(".//item")[:18]:
+            raw_title = _clean_html_text(item.findtext("title") or "")
+            # Strip trailing " - Publisher" on Google News feeds for cleaner display, keep publisher in source_name
+            pub_match = re.search(r"\s+-\s+([^-]{2,45})$", raw_title)
+            title = raw_title[: pub_match.start()].strip() if pub_match else raw_title
+            item_source = _clean_html_text(item.findtext("source") or "") or (pub_match.group(1).strip() if pub_match else source_name)
+
             encoded = item.findtext("content:encoded", default="", namespaces=ns)
             desc_raw = encoded if len(encoded or "") > 120 else (item.findtext("description") or "")
             desc_full = _clean_html_text(desc_raw)
@@ -92,32 +206,37 @@ def fetch_news_from_rss(rss_url: str, source_name: str, category: str, timeout: 
             pub_date = (item.findtext("pubDate") or datetime.now(timezone.utc).isoformat()).strip()
 
             if len(title) >= 10:
-                items.append(
-                    RawNewsItem(
-                        title=title,
-                        summary=desc,
-                        link=link,
-                        source_name=source_name,
-                        published_at=pub_date,
-                        category=category,
-                    )
+                news_obj = RawNewsItem(
+                    title=title,
+                    summary=desc,
+                    link=link,
+                    source_name=item_source,
+                    published_at=pub_date,
+                    category=category,
                 )
+                news_obj.metadata["hot_score"] = score_hot_news(news_obj)
+                items.append(news_obj)
     except Exception as exc:
         logger.warning("Failed parsing RSS %s: %s", rss_url, exc)
 
-    # Prioritize core finance/gold/tax/market stories over unrelated lifestyle/accident items
-    finance_kw = ("ทอง", "หุ้น", "set", "บาท", "ดอกเบี้ย", "น้ำมัน", "ดีเซล", "ภาษี", "เศรษฐกิจ", "แบงก์", "กู้", "เงิน", "สหรัฐ", "ส่งออก")
-    items.sort(key=lambda x: sum(1 for k in finance_kw if k in f"{x.title} {x.summary[:200]}".lower()), reverse=True)
     return items
 
 
 def fetch_latest_news() -> list[RawNewsItem]:
     all_items: list[RawNewsItem] = []
+    seen_keys: set[str] = set()
+
     for feed in DEFAULT_FEEDS:
         items = fetch_news_from_rss(feed["rss"], feed["name"], feed["category"])
-        all_items.extend(items)
+        for it in items:
+            key = _normalize_title_key(it.title)
+            if not key or key in seen_keys:
+                continue
+            seen_keys.add(key)
+            all_items.append(it)
 
-    # If feeds fail (network or unavailable), fallback to built-in verified financial stories
+    all_items.sort(key=lambda x: float(x.metadata.get("hot_score", 0.0)), reverse=True)
+
     if not all_items:
         logger.info("Using verified financial snapshot as fallback news source")
         all_items = [
@@ -128,14 +247,6 @@ def fetch_latest_news() -> list[RawNewsItem]:
                 source_name="ตลาดหลักทรัพย์แห่งประเทศไทย (SET) / Reuters",
                 published_at=datetime.now(timezone.utc).isoformat(),
                 category="ตลาดหุ้นเอเชียและ AI",
-            ),
-            RawNewsItem(
-                title="ดัชนี PMI ภาคการผลิตญี่ปุ่นแตะ 53.7 ยอดสั่งซื้อชิปฟื้นตัวหนุนตลาดเอเชีย",
-                summary="ตัวเลขดัชนีผู้จัดการฝ่ายจัดซื้อ (PMI) ภาคการผลิตของญี่ปุ่นปรับตัวขึ้นแตะ 53.7 บ่งชี้การขยายตัวต่อเนื่อง รับแรงส่งจากคำสั่งซื้อชิปและชิ้นส่วนอิเล็กทรอนิกส์ยานยนต์และ AI ทั่วโลก",
-                link="https://www.settrade.com",
-                source_name="SETTrade / ข่าวเศรษฐกิจเอเชีย",
-                published_at=datetime.now(timezone.utc).isoformat(),
-                category="ดัชนีเศรษฐกิจและอุตสาหกรรมชิป",
             ),
         ]
 
