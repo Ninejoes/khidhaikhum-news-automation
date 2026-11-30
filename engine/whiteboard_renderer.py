@@ -35,6 +35,7 @@ WIDTH = 1080
 HEIGHT = 1920
 RENDER_FPS = 24
 FPS = 30
+COVER_HOLD_SEC = 0.50
 AUDIO_SAMPLE_RATE = 48000
 
 ASSETS_DIR = Path(__file__).resolve().parent.parent / "assets"
@@ -670,9 +671,148 @@ def _generate_pencil_sfx(out_wav: Path) -> None:
         wf.writeframes(pcm.tobytes())
 
 
-def _build_html_document(pages: list[dict[str, Any]], timeline_js: list[dict[str, Any]], total_frames: int) -> str:
+def _pick_cover_theme(title: str, category: str) -> dict[str, str]:
+    """Selects a distinct color palette, mascot emotion, and icon per topic for grid readability."""
+    t = f"{title} {category}".lower()
+    if any(k in t for k in ("q&a", "ถามตอบ")):
+        return {
+            "bg": "linear-gradient(165deg, #F5F3FF 0%, #DDD6FE 100%)",
+            "ribbon_bg": "#6D28D9",
+            "hl_bg": "#FBBF24",
+            "hl_fg": "#1F1406",
+            "card_border": "#4C1D95",
+            "mascot": "thinking",
+            "icon": "megaphone",
+            "tag": category or "Q&A ตอบคำถามการเงิน",
+        }
+    if any(k in t for k in ("ทอง", "gold")):
+        return {
+            "bg": "linear-gradient(165deg, #FFF7DF 0%, #FDE49E 100%)",
+            "ribbon_bg": "#B45309",
+            "hl_bg": "#F59E0B",
+            "hl_fg": "#1F1406",
+            "card_border": "#78350F",
+            "mascot": "shocked",
+            "icon": "gold_bar",
+            "tag": category or "ราคาทองคำ",
+        }
+    if any(k in t for k in ("บ้าน", "คอนโด", "รีไฟแนนซ์", "เช่า", "กู้บ้าน")):
+        return {
+            "bg": "linear-gradient(165deg, #E8F8F5 0%, #B8EAE2 100%)",
+            "ribbon_bg": "#0F766E",
+            "hl_bg": "#2DD4BF",
+            "hl_fg": "#0F2926",
+            "card_border": "#115E59",
+            "mascot": "pointing",
+            "icon": "house",
+            "tag": category or "บ้าน & ดอกเบี้ย",
+        }
+    if any(k in t for k in ("ev", "รถ", "น้ำมัน", "ดีเซล", "เบนซิน", "ค่าไฟ", "solar", "พลังงาน")):
+        return {
+            "bg": "linear-gradient(165deg, #ECFDF5 0%, #BCEFD8 100%)",
+            "ribbon_bg": "#047857",
+            "hl_bg": "#F59E0B",
+            "hl_fg": "#1F1406",
+            "card_border": "#065F46",
+            "mascot": "excited",
+            "icon": "fuel_pump" if any(x in t for x in ("น้ำมัน", "ดีเซล", "ev", "รถ")) else "lightning",
+            "tag": category or "รถยนต์ & พลังงาน",
+        }
+    if any(k in t for k in ("ภาษี", "ลดหย่อน", "เกษียณ", "rmf", "thaiesg")):
+        return {
+            "bg": "linear-gradient(165deg, #EFF6FF 0%, #BFDBFE 100%)",
+            "ribbon_bg": "#1D4ED8",
+            "hl_bg": "#60A5FA",
+            "hl_fg": "#0F172A",
+            "card_border": "#1E3A8A",
+            "mascot": "explain",
+            "icon": "tax_doc",
+            "tag": category or "ภาษี & วางแผน",
+        }
+    if any(k in t for k in ("หนี้", "บัตร", "bnpl", "คุม", "เตือน", "ด่วน", "แบงก์ชาติ")):
+        return {
+            "bg": "linear-gradient(165deg, #FFF1EE 0%, #FED4CD 100%)",
+            "ribbon_bg": "#B91C1C",
+            "hl_bg": "#FDE047",
+            "hl_fg": "#1F1406",
+            "card_border": "#7F1D1D",
+            "mascot": "warning",
+            "icon": "warning_sign",
+            "tag": category or "ข่าวด่วนการเงิน",
+        }
+    return {
+        "bg": "linear-gradient(165deg, #FAF6EE 0%, #E7DCC7 100%)",
+        "ribbon_bg": "#1F2937",
+        "hl_bg": "#F28B50",
+        "hl_fg": "#1F1406",
+        "card_border": "#2A211B",
+        "mascot": "pointing",
+        "icon": "chart_up",
+        "tag": category or "สรุปเศรษฐกิจ",
+    }
+
+
+def _build_cover_overlay_html(topic: ExplainerTopic, mascots: dict[str, str]) -> str:
+    """Builds a high-contrast, distinct Frame-0 Thumbnail Cover readable in 9:16 grids."""
+    theme = _pick_cover_theme(topic.title, topic.category)
+    hook_beat = topic.beats[0] if topic.beats else None
+
+    main_headline = _trim_text(hook_beat.title if hook_beat else topic.title, 42)
+    title_font_px = 64 if len(main_headline) > 26 else 74
+    all_text = f"{topic.title} {hook_beat.subtitle if hook_beat else ''} {' '.join(hook_beat.callouts) if hook_beat else ''}"
+    key_num = _extract_highlight_number(all_text)
+    sub_banner = (
+        f"ตัวเลขจริง: {key_num}"
+        if key_num and key_num not in main_headline
+        else _trim_text(hook_beat.subtitle if hook_beat else "เช็กตัวเลขจริงก่อนตัดสินใจ!", 38)
+    )
+
+    mascot_uri = mascots.get(theme["mascot"]) or mascots.get("pointing", "")
+    mascot_tag = f'<img class="cover-mascot" src="{mascot_uri}" />' if mascot_uri else ""
+
+    if hook_beat and hook_beat.photo_path and hook_beat.photo_path.is_file():
+        ext = hook_beat.photo_path.suffix.lower().lstrip(".") or "jpeg"
+        mime = "png" if ext == "png" else "jpeg"
+        p_uri = f"data:image/{mime};base64,{_b64_file(hook_beat.photo_path)}"
+        visual_left = (
+            f'<div class="cover-photo-wrap">'
+            f'  <div class="tape-strip"></div>'
+            f'  <div class="photo-polaroid"><img class="cover-photo-img" src="{p_uri}" /></div>'
+            f"</div>"
+        )
+    else:
+        visual_left = (
+            f'<div class="cover-icon-wrap">'
+            f'  <svg viewBox="0 0 240 200" width="380" height="316" xmlns="http://www.w3.org/2000/svg">{get_icon_svg(theme["icon"])}</svg>'
+            f"</div>"
+        )
+
+    return f"""
+    <div id="coverOverlay" class="cover-overlay" style="background:{theme['bg']};">
+      <div class="cover-ribbon" style="background:{theme['ribbon_bg']};">{html.escape(_trim_text(theme['tag'], 32))}</div>
+      <div class="cover-box" style="border-color:{theme['card_border']};">
+        <div class="cover-main-title" style="font-size:{title_font_px}px;">{html.escape(main_headline)}</div>
+        <div class="cover-hook-pill" style="background:{theme['hl_bg']}; color:{theme['hl_fg']};">{html.escape(sub_banner)}</div>
+      </div>
+      <div class="cover-visual-row">
+        {visual_left}
+        {mascot_tag}
+      </div>
+      <div class="cover-footer-pill">คิดให้คุ้ม • ดูตัวเลขจริงใน 1 นาที ▶</div>
+    </div>
+    """
+
+
+def _build_html_document(
+    topic: ExplainerTopic,
+    pages: list[dict[str, Any]],
+    timeline_js: list[dict[str, Any]],
+    total_frames: int,
+    cover_frames: int,
+) -> str:
     font_css = _load_font_css()
     mascots = _load_mascot_data_uris()
+    cover_html = _build_cover_overlay_html(topic, mascots)
 
     pages_html: list[str] = []
     for p_idx, page in enumerate(pages):
@@ -820,12 +960,58 @@ html, body {{
   position: absolute; width: 320px; height: 320px; pointer-events: none; z-index: 40;
   transform-origin: 12px 308px; opacity: 0; filter: drop-shadow(12px 18px 14px rgba(42,33,27,0.22));
 }}
+.cover-overlay {{
+  position: absolute; inset: 0; z-index: 60; display: flex; flex-direction: column;
+  align-items: center; padding: 155px 68px 340px; justify-content: space-between;
+}}
+.cover-ribbon {{
+  color: #FFFFFF; font-family: 'SubBold', sans-serif; font-size: 34px;
+  padding: 12px 34px; border-radius: 999px; border: 4px solid #2A211B;
+  box-shadow: 5px 6px 0 rgba(42,33,27,0.20); letter-spacing: 0.4px;
+}}
+.cover-box {{
+  width: 100%; background: #FFFDF8; border: 5px solid #2A211B; border-radius: 30px;
+  padding: 36px 34px 40px; box-shadow: 10px 12px 0 rgba(42,33,27,0.20);
+  display: flex; flex-direction: column; align-items: center; gap: 22px; text-align: center;
+}}
+.cover-main-title {{
+  font-family: 'HandBold', 'SubBold', sans-serif; font-size: 74px; line-height: 1.2; color: #1F1814;
+}}
+.cover-hook-pill {{
+  font-family: 'SubBold', sans-serif; font-size: 48px; line-height: 1.25;
+  padding: 14px 32px; border-radius: 20px; border: 4px solid #2A211B;
+  box-shadow: 4px 5px 0 rgba(42,33,27,0.16);
+}}
+.cover-visual-row {{
+  width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 0 12px;
+}}
+.cover-photo-wrap {{ width: 470px; transform: rotate(-2.5deg); flex-shrink: 0; }}
+.cover-photo-img {{ width: 100%; height: 320px; object-fit: cover; border-radius: 8px; border: 2px solid rgba(42,33,27,0.2); display: block; }}
+.cover-icon-wrap {{
+  width: 420px; height: 350px; background: rgba(255,253,248,0.88); border: 4px solid #2A211B;
+  border-radius: 28px; display: flex; align-items: center; justify-content: center;
+  box-shadow: 7px 9px 0 rgba(42,33,27,0.16); transform: rotate(-2deg); flex-shrink: 0;
+}}
+.cover-icon-wrap .ink-stroke * {{
+  stroke-dasharray: none !important;
+  stroke-dashoffset: 0 !important;
+}}
+.cover-icon-wrap .wash-fill {{ opacity: 1 !important; }}
+.cover-mascot {{
+  width: 410px; height: 420px; object-fit: contain;
+  filter: drop-shadow(0 12px 16px rgba(42,33,27,0.20));
+}}
+.cover-footer-pill {{
+  background: #2A211B; color: #FFFDF8; font-family: 'SubBold', sans-serif; font-size: 32px;
+  padding: 14px 34px; border-radius: 999px; box-shadow: 0 8px 20px rgba(42,33,27,0.20);
+}}
 </style>
 </head>
 <body>
 <div class="stage">
   <div class="paper-texture"></div>
   <div class="brand-watermark">คิดให้คุ้ม • เห็นตัวเลขจริง</div>
+  {cover_html}
   {"".join(pages_html)}
   <div id="mascotStage" class="mascot-stage" style="right: 85px;">{mascot_imgs_html}</div>
   <div class="subtitle-wrap"><div id="subtitlePill" class="subtitle-pill"></div></div>
@@ -849,6 +1035,7 @@ html, body {{
 <script>
 const TIMELINE = {json.dumps(timeline_js, ensure_ascii=False)};
 const TOTAL_FRAMES = {total_frames};
+const COVER_FRAMES = {cover_frames};
 
 document.querySelectorAll('.ink-stroke path, .ink-stroke rect, .ink-stroke circle, .ink-stroke line, .ink-stroke polygon, .ink-stroke polyline').forEach(node => {{
   let len = 400;
@@ -916,6 +1103,22 @@ let lastMascotKey = '';
 let lastMascotFrame = 0;
 
 window.__renderFrame = function(frameIdx) {{
+  const coverEl = document.getElementById('coverOverlay');
+  const mascotStage = document.getElementById('mascotStage');
+  const subPill = document.getElementById('subtitlePill');
+  const stylus = document.getElementById('stylus');
+
+  if (frameIdx < COVER_FRAMES) {{
+    if (coverEl) coverEl.style.display = 'flex';
+    document.querySelectorAll('.canvas-page').forEach(p => {{ p.style.display = 'none'; }});
+    if (mascotStage) mascotStage.style.display = 'none';
+    if (subPill) subPill.style.display = 'none';
+    if (stylus) stylus.style.opacity = '0';
+    return;
+  }}
+  if (coverEl) coverEl.style.display = 'none';
+  if (mascotStage) mascotStage.style.display = 'flex';
+
   let activeStep = TIMELINE[TIMELINE.length - 1];
   for (let i = 0; i < TIMELINE.length; i++) {{
     if (frameIdx >= TIMELINE[i].startFrame && frameIdx < TIMELINE[i].endFrame) {{
@@ -947,7 +1150,6 @@ window.__renderFrame = function(frameIdx) {{
     }});
   }}
 
-  const mascotStage = document.getElementById('mascotStage');
   if (activeStep.mascotSide === 'left') {{
     mascotStage.style.left = '65px'; mascotStage.style.right = 'auto';
   }} else {{
@@ -963,7 +1165,6 @@ window.__renderFrame = function(frameIdx) {{
   const breatheY = Math.sin(frameIdx * 0.10) * 3.0;
   mascotStage.style.transform = `translateY(${{breatheY.toFixed(1)}}px) scale(${{popScale.toFixed(3)}})`;
 
-  const subPill = document.getElementById('subtitlePill');
   let subText = '';
   for (const sp of activeStep.subtitles) {{
     if (frameIdx >= sp.startFrame && frameIdx <= sp.endFrame) {{ subText = sp.text; break; }}
@@ -974,7 +1175,6 @@ window.__renderFrame = function(frameIdx) {{
   subPill.textContent = subText;
   subPill.style.display = subText ? 'block' : 'none';
 
-  const stylus = document.getElementById('stylus');
   const drawTotal = Math.max(1, activeStep.drawEndFrame - activeStep.startFrame);
   const dp = (frameIdx - activeStep.startFrame) / drawTotal;
   if (dp >= 0 && dp <= 1.08 && activeStep.anchors.length > 0) {{
@@ -1031,14 +1231,14 @@ def render_complete_whiteboard_explainer(
         ],
         check=True,
     )
-    total_dur = _probe_duration(voice_wav)
+    total_dur = _probe_duration(voice_wav) + COVER_HOLD_SEC
 
     # 2. Build progressive sketch pages & frame timeline synced to audio durations
     pages = _build_sketch_pages_from_topic(topic)
     timeline_js: list[dict[str, Any]] = []
     sfx_times: list[float] = []
 
-    cursor_sec = 0.0
+    cursor_sec = COVER_HOLD_SEC
     for p_idx, (page, dur) in enumerate(zip(pages, beat_durs)):
         beat: ExplainerBeat = page["beat"]
         beat.duration = dur
@@ -1095,8 +1295,9 @@ def render_complete_whiteboard_explainer(
     _generate_pencil_sfx(sfx_wav)
     mix_wav = work_dir / "mixed_audio.wav"
 
+    delay_voice_ms = int(round(COVER_HOLD_SEC * 1000))
     filter_parts = [
-        "[0:a]aresample=48000,aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo,volume=1.0[speech]",
+        f"[0:a]adelay={delay_voice_ms}|{delay_voice_ms},aresample=48000,aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo,volume=1.0[speech]",
         f"[1:a]atrim=0:{total_dur:.3f},aresample=48000,aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo,volume=0.08[bgm]",
     ]
     mix_inputs = ["[speech]", "[bgm]"]
@@ -1129,7 +1330,8 @@ def render_complete_whiteboard_explainer(
 
     # 4. Render frames via Playwright + Chrome Headless and pipe into FFmpeg -> 30fps MP4
     total_frames = max(1, int(round(total_dur * RENDER_FPS)))
-    html_doc = _build_html_document(pages, timeline_js, total_frames)
+    cover_frames = int(round(COVER_HOLD_SEC * RENDER_FPS))
+    html_doc = _build_html_document(topic, pages, timeline_js, total_frames, cover_frames)
     html_path = work_dir / "sketch_scene.html"
     html_path.write_text(html_doc, encoding="utf-8")
 
