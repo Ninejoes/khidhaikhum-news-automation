@@ -506,16 +506,27 @@ def publish_reel(
     story: ProcessedStory,
     photos: list[CuratedPhoto],
 ) -> str:
-    """Intelligently routes publish request to direct Meta Graph API or Newsroom Worker."""
-    page_id = os.environ.get("FB_PAGE_ID", "").strip()
+    """Intelligently routes publish request to Newsroom Worker (when D1 item exists) or direct Meta Graph API."""
+    page_id = os.environ.get("FB_PAGE_ID", "").strip() or "1183632304836932"
     page_token = os.environ.get("FB_PAGE_TOKEN", "").strip()
-
-    if page_id and page_token:
-        return publish_direct_meta(video_path, story, photos, page_id, page_token)
-
     newsroom_url = os.environ.get("NEWSROOM_URL", "").strip()
     auto_secret = os.environ.get("AUTO_PUBLISH_SECRET", "").strip()
     siwc_token = os.environ.get("SIWC_BYPASS_TOKEN", "").strip()
+    has_d1_item = bool(str(story.metadata.get("item_id") or "").strip())
+
+    # If the story came from Newsroom D1, publish via Newsroom so D1 status updates cleanly
+    if has_d1_item and newsroom_url and auto_secret:
+        try:
+            return publish_via_newsroom(video_path, story, photos, newsroom_url, auto_secret, siwc_token)
+        except Exception as nr_err:
+            if page_token:
+                logger.warning("Newsroom publish failed (%s); falling back to direct Meta Graph API.", nr_err)
+                return publish_direct_meta(video_path, story, photos, page_id, page_token)
+            raise
+
+    # For self-generated slots (12:15 tools, 21:00 Q&A, RSS hot news), publish directly via Meta Graph API if token exists
+    if page_id and page_token:
+        return publish_direct_meta(video_path, story, photos, page_id, page_token)
 
     if newsroom_url and auto_secret:
         return publish_via_newsroom(video_path, story, photos, newsroom_url, auto_secret, siwc_token)
