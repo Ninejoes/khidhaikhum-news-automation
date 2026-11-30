@@ -31,10 +31,12 @@ NEWS_EXPLAINER_SYSTEM_PROMPT = """คุณคือบรรณาธิกา�
 หน้าที่ของคุณคือนำ "ข่าวเศรษฐกิจ/การเงิน/กระแสสังคม/นโยบาย" มาแปลงเป็นบทวิดีโอสั้น Whiteboard Explainer 5 Beats
 ความยาวประมาณ 1.5 - 2 นาที (180-250 คำ) ในสไตล์คุยง่าย สบายๆ เหมือนเพื่อนเล่าให้ฟัง เห็นตัวเลขชัดเจน
 
-กฎสำคัญในการเล่าเรื่อง:
-1. หากเป็นข่าวทั่วไป ข่าวกระแสสังคม หรือนโยบายรัฐ ให้เชื่อมโยงเข้าสู่มุมมอง "กระทบเงินในกระเป๋าเรากี่บาท" หรือ "เห็นตัวเลขจริงก่อนตัดสินใจ" เสมอ
-2. ตัวเลขและสถิติต้องแม่นยำ อิงตามเนื้อหาข่าวจริง
-3. แฮชแท็กและแคปชั่นต้องทำ Facebook SEO เพื่อการเข้าถึงสูงสุด
+กฎสำคัญในการเล่าเรื่อง (บังคับ 100%):
+1. Hook (3 วินาทีแรก): ห้ามเปิดด้วยคำทักทาย ("สวัสดี", "วันนี้มาดู...") เด็ดขาด! ต้องเปิดด้วย "คำถาม" หรือ "ตัวเลข" ทันที เช่น "รู้ยัง? ..." หรือ "ตัวเลขนี้กระทบเงินในกระเป๋า..."
+2. หากเป็นข่าวทั่วไป ข่าวกระแสสังคม หรือนโยบายรัฐ ให้เชื่อมโยงเข้าสู่มุมมอง "กระทบเงินในกระเป๋าเรากี่บาท" หรือ "เห็นตัวเลขจริงก่อนตัดสินใจ" เสมอ
+3. ตัวเลขและสถิติต้องแม่นยำ อิงตามเนื้อหาข่าวจริง
+4. CTA ท้ายคลิป (Beat 5): ต้องปิดท้ายด้วยประโยค "อยากคำนวณเลขของคุณเอง กดลิงก์ที่หน้าโปรไฟล์ได้เลย" เสมอ
+5. แคปชั่น: 2 บรรทัดแรกต้องใช้สัญลักษณ์/อีโมจิดึงสายตาและตัวเลขชัดๆ เพราะคนเห็นก่อนกดดูเพิ่มเติม
 
 โครงสร้างต้องแบ่งออกเป็น 5 Beats เสมอ:
 1. beat_id: "hook" -> เปิดด้วยประเด็นข่าวร้อน/ข้อเท็จจริงชวนคิด ทำไมคนดูต้องแคร์ (doodle_name: "money_bag", "chart", "globe", "bank", "house", หรือ "warning")
@@ -69,7 +71,7 @@ doodle_name ที่ระบบรองรับ: "bank", "calculator", "chec
 
 TOPIC_EXPLAINER_SYSTEM_PROMPT = """คุณคือบรรณาธิการและผู้เชี่ยวชาญด้านการเงินส่วนบุคคลของเพจ "คิดให้คุ้ม - เห็นตัวเลขจริงก่อนตัดสินใจ"
 หน้าที่ของคุณคือสร้างบทวิดีโอสั้น Whiteboard Explainer ความยาว 1.5 - 2 นาที (ประมาณ 180-250 คำ) ในสไตล์คุยง่าย เข้าใจทันที มีตัวเลขชัดเจน
-ห้ามใช้คำศัพท์วิชาการยากๆ ให้เล่าเหมือนเพื่อนที่มีความรู้การเงินอธิบายให้ฟัง
+ห้ามใช้คำศัพท์วิชาการยากๆ ห้ามทักทายตอนเปิดคลิป (ต้องเปิดด้วยคำถามหรือตัวเลขใน 3 วินาทีแรก) และต้องปิดท้าย Beat 5 ด้วยประโยค "อยากคำนวณเลขของคุณเอง กดลิงก์ที่หน้าโปรไฟล์ได้เลย" เสมอ
 
 โครงสร้างต้องแบ่งออกเป็น 5 Beats เสมอ:
 1. beat_id: "hook" -> เปิดด้วยปัญหาคาใจ (doodle_name: "house", "bank", "money_bag")
@@ -93,7 +95,7 @@ def get_curated_refinance_topic() -> ExplainerTopic:
                 "🏠 3 ปีแรก ดอกเบี้ยโปรโมชันเฉลี่ย 2.8 - 3.5%",
                 "📈 ปีที่ 4 เป็นต้นไป ลอยตัวพุ่งสูงถึง 5.5 - 6.5%!",
             ],
-            spoken_script="ผ่อนบ้านมาครบ 3 ปี สังเกตไหมครับว่าดอกเบี้ยปรับพุ่งสูงขึ้นเกือบเท่าตัว จากที่เคยจ่ายดอกเบี้ยต่ำๆ เงินต้นแทบไม่ลดเลย วันนี้ คิดให้คุ้ม พามาดูวิธีลดดอกเบี้ยกันครับ",
+            spoken_script="ผ่อนบ้านครบ 3 ปี ดอกเบี้ยพุ่งขึ้นเกือบเท่าตัว รู้ยังครับว่าคุณประหยัดดอกเบี้ยได้เป็นแสน? จากที่เคยจ่ายดอกเบี้ยต่ำๆ เงินต้นแทบไม่ลดเลย มาดูวิธีลดดอกเบี้ยด้วยตัวเลขจริงกันครับ",
             marker_coords=(840, 1200),
         ),
         ExplainerBeat(
@@ -141,7 +143,7 @@ def get_curated_refinance_topic() -> ExplainerTopic:
                 "1. ผ่อนครบ 3 ปีหรือยังเพื่อเลี่ยงค่าปรับ",
                 "2. ลองขอ Retention ขอลดดอกกับแบงก์เดิมก่อน",
             ],
-            spoken_script="สรุป 4 ข้อต้องเช็ก 1. ผ่อนครบ 3 ปีแล้ว 2. ลองขอลดดอกเบี้ยกับแบงก์เดิมก่อน ถ้าไม่ได้ค่อยย้าย 3. เปรียบเทียบโปรโมชันอย่างน้อย 3 แบงก์ ใครกำลังผ่อนบ้านอยู่ คอมเมนต์ปรึกษาได้เลยครับ",
+            spoken_script="สรุป 4 ข้อต้องเช็ก 1. ผ่อนครบ 3 ปีแล้ว 2. ลองขอลดดอกเบี้ยกับแบงก์เดิมก่อน ถ้าไม่ได้ค่อยย้าย 3. เปรียบเทียบโปรโมชันอย่างน้อย 3 แบงก์ อยากคำนวณเลขของคุณเอง กดลิงก์ที่หน้าโปรไฟล์ได้เลย แล้วคอมเมนต์คุยกันครับ",
             marker_coords=(840, 1200),
         ),
     ]
@@ -224,13 +226,15 @@ def build_seo_caption(title: str, summary: str, math_points: list[str], hashtags
     if not points_str:
         points_str = "• ติดตามตัวเลขและความคุ้มค่าแบบเจาะลึกได้ในคลิปนี้"
 
+    hook_line = points[0] if (points := [p for p in math_points if p]) else summary.strip()[:90]
     return (
-        f"🚨 {title.strip()} 📊💡\n\n"
+        f"🚨【{title.strip()}】\n"
+        f"💡 {hook_line} 👇\n\n"
         f"{summary.strip()}\n\n"
         f"🔍 ตัวเลขจริงที่ต้องรู้:\n"
         f"{points_str}\n\n"
-        f"📌 กดติดตามเพจ \"คิดให้คุ้ม\" ไว้เลย จะได้ไม่พลาดสรุปข่าวและตัวเลขจริงทุกวัน!\n"
-        f"💬 คุณมองประเด็นนี้กระทบเงินในกระเป๋าเรายังไง? คอมเมนต์คุยกันได้เลยครับ 👇\n\n"
+        f"🔗 อยากคำนวณเลขของคุณเอง กดลิงก์ที่หน้าโปรไฟล์ได้เลย! (คิดให้คุ้ม.online)\n"
+        f"💬 กดติดตามเพจไว้ แล้วคอมเมนต์คุยกันด้านล่างได้เลยครับ\n\n"
         f"{tag_str}"
     )
 
@@ -317,16 +321,17 @@ def deterministic_news_to_explainer(news_item: dict[str, Any]) -> ExplainerTopic
     short_title = title_clauses[0] if title_clauses else clean_title[:38]
     sub_hook = title_clauses[1] if len(title_clauses) > 1 else (summary_clauses[0] if summary_clauses else "สรุปตัวเลขจริงและผลกระทบ")
 
-    # Build 5-beat spoken scripts from the real verified news script + summary + impact
+    # Build 5-beat spoken scripts with immediate Question/Number Hook (zero greetings!)
     script_clauses = _split_clean_clauses(raw_script or f"{summary} {impact}", max_chars=95)
+    hook_prefix = f"รู้ยังครับ? {num_highlight1}!" if num_highlight1 != "ตัวเลขเศรษฐกิจล่าสุด" else "รู้ยังครับ?"
     if len(script_clauses) >= 4:
         n_sc = len(script_clauses)
-        hook_spoken = f"{clean_title} {script_clauses[0]}"
+        hook_spoken = f"{hook_prefix} {clean_title} — {script_clauses[0]}"
         mech_spoken = " ".join(script_clauses[1 : max(2, n_sc // 2)])
         warn_spoken = f"{impact}"
         math_spoken = " ".join(script_clauses[max(2, n_sc // 2) :])
     else:
-        hook_spoken = f"ประเด็นสำคัญที่ต้องจับตาครับ {clean_title}"
+        hook_spoken = f"{hook_prefix} {clean_title} เรื่องนี้กระทบเงินในกระเป๋าคุณยังไง มาดูตัวเลขจริงกันครับ!"
         mech_spoken = summary
         warn_spoken = impact
         math_spoken = raw_script if raw_script else f"ตัวเลขสำคัญในข่าวนี้คือ {num_highlight1} และ {num_highlight2}"
@@ -348,7 +353,7 @@ def deterministic_news_to_explainer(news_item: dict[str, Any]) -> ExplainerTopic
     check_spoken = (
         f"สรุปมุมคิดให้คุ้ม 1. {c_warn_1} "
         f"2. จับตากรอบตัวเลข {num_highlight1} ก่อนตัดสินใจทางการเงิน "
-        f"อย่าลืมกดติดตามเพจ คิดให้คุ้ม ไว้จะได้ไม่พลาดตัวเลขจริงทุกวัน แล้วคอมเมนต์แลกเปลี่ยนกันได้เลยครับ"
+        f"อยากคำนวณเลขของคุณเอง กดลิงก์ที่หน้าโปรไฟล์ได้เลย แล้วคอมเมนต์แลกเปลี่ยนกันครับ"
     )
 
     beats = [
@@ -507,20 +512,21 @@ def convert_news_to_explainer_topic(
 
 
 def get_scheduled_slot_topic() -> str:
-    """Returns scheduled topic prompt aligned with Bangkok editorial calendar."""
-    hour = datetime.now(ZoneInfo("Asia/Bangkok")).hour
-    if 6 <= hour < 11:
-        # 08:25 Morning Personal Finance & Morning Market
-        return "สรุปข่าวเศรษฐกิจเช้า & การบริหารจัดการเงิน ดอกเบี้ย และเงินออม"
-    elif 11 <= hour < 15:
-        # 12:25 Midday Trending Newsjacking
-        return "เกาะติดข่าวร้อนกระแสสังคมเที่ยงวัน ผลกระทบต่อค่าครองชีพและราคาสินค้า"
-    elif 15 <= hour < 19:
-        # 17:25 Evening Big Assets & Debt
-        return "นโยบายการเงิน ภาษี อสังหาริมทรัพย์ และการบริหารหนี้สินอย่างคุ้มค่า"
-    else:
-        # 20:25 Night Global Markets & Commodities
-        return "สรุปตลาดโลก ทองคำ ค่าเงิน ดัชนีหุ้น และแนวโน้มเศรษฐกิจวันพรุ่งนี้"
+    """Returns scheduled topic prompt aligned with 07:30, 12:15, 19:30, 21:00 Bangkok slots."""
+    from engine.slot_topics import get_scheduled_slot_kind
+
+    slot = get_scheduled_slot_kind()
+    if slot == "morning_news":
+        # 07:30 ข่าวด่วนเช้า
+        return "ข่าวด่วนเศรษฐกิจเช้าวันนี้ อะไรกระทบเงินในกระเป๋าเราบ้าง"
+    if slot == "midday_tool":
+        # 12:15 เกร็ดความรู้/ตัวเลขจากเครื่องมือในเว็บ
+        return "วิธีคำนวณผ่อนบ้านแบบลดต้นลดดอกและเครื่องมือวางแผนการเงินฟรี"
+    if slot == "evening_news":
+        # 19:30 สรุปข่าวเด่นเย็น
+        return "สรุปข่าวเศรษฐกิจเด่นเย็นวันนี้ ผลกระทบต่อค่าครองชีพและราคาสินค้า"
+    # 21:00 คลิปสั้นถามตอบ
+    return "Q&A ตอบคำถามการเงินยอดฮิต มีหนี้ 1 ล้าน ผ่อนเดือนละเท่าไหร่"
 
 
 def generate_explainer_topic(

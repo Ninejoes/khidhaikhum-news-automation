@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
   schedule:
     # Backup watchdog ticks in case the relay chain is ever interrupted
-    - cron: '5 1,5,10,13 * * *'
+    - cron: '0 0,5,12,13 * * *'
 
 permissions:
   contents: read
@@ -39,8 +39,8 @@ jobs:
           bkk_now = now + datetime.timedelta(hours=7)
           print(f"[Cloud Scheduler] Current Bangkok time: {bkk_now.strftime('%Y-%m-%d %H:%M:%S')} ICT")
 
-          # Target daily UTC slots corresponding to 08:25, 12:25, 17:25, 20:25 Bangkok (UTC+7)
-          slot_hours_utc = [(1, 25), (5, 25), (10, 25), (13, 25)]
+          # Target daily UTC slots corresponding to 07:30, 12:15, 19:30, 21:00 Bangkok (UTC+7)
+          slot_hours_utc = [(0, 30), (5, 15), (12, 30), (14, 0)]
 
           candidates = []
           for day_offset in (0, 1):

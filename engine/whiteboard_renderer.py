@@ -362,7 +362,7 @@ def _build_sketch_pages_from_topic(topic: ExplainerTopic) -> list[dict[str, Any]
                 "kind": "follow_banner",
                 "button_text": "+ กดติดตาม (Follow)",
                 "title": "คิดให้คุ้ม",
-                "subtitle": "ไม่พลาดข่าวร้อน & ตัวเลขจริงทุกวัน • คอมเมนต์คุยกันเลย!",
+                "subtitle": "อยากคำนวณเลขของคุณเอง กดลิงก์ที่หน้าโปรไฟล์ได้เลย! 🔗",
                 "y": 905,
             })
 

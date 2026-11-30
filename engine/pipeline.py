@@ -22,6 +22,7 @@ from engine.explainer_script_generator import (
     generate_explainer_topic,
     get_scheduled_slot_topic,
 )
+from engine.slot_topics import get_curated_slot_episode, get_scheduled_slot_kind
 from engine.image_curator import (
     FALLBACK_EDITORIAL_PHOTOS,
     CuratedPhoto,
@@ -69,9 +70,18 @@ def run_explainer_pipeline(
         news_source_url = "https://facebook.com/1183632304836932"
 
         logger.info("Stage 1: Preparing Explainer topic and 5-beat storyboard...")
+        slot_kind = get_scheduled_slot_kind()
         if topic_prompt:
             logger.info("Using explicit user topic prompt: %s", topic_prompt)
             topic = generate_explainer_topic(topic_prompt, api_key=gemini_key)
+        elif not item_id and slot_kind in ("midday_tool", "night_qa"):
+            logger.info("Scheduled Bangkok slot [%s] -> using curated web-tool / Q&A episode", slot_kind)
+            topic = get_curated_slot_episode(slot_kind) or generate_explainer_topic(None, api_key=gemini_key)
+            news_source_url = "https://xn--42ca1cxc6bwc5a4frcc.online/"
+            active_sources = [
+                {"name": "คิดให้คุ้ม.online (เครื่องมือคำนวณการเงิน)", "url": "https://xn--42ca1cxc6bwc5a4frcc.online/"},
+                {"name": "ธนาคารแห่งประเทศไทย (ข้อมูลอ้างอิงอัตราดอกเบี้ย)", "url": "https://www.bot.or.th"},
+            ]
         else:
             news_item_dict = None
             # Step A: Query Newsroom D1 queue or public news endpoint
