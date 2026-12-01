@@ -124,6 +124,17 @@ def ensure_publish_sources(
     return sources
 
 
+def _meta_safe_title(title: str, max_chars: int = 65, max_bytes: int = 180) -> str:
+    """Truncates Reel title safely under Meta UTF-8 byte & filename limits (avoids error 1363143)."""
+    cleaned = " ".join(title.replace(";", " ").replace("/", " ").split())
+    out = ""
+    for ch in cleaned[:max_chars]:
+        if len((out + ch).encode("utf-8")) > max_bytes:
+            break
+        out += ch
+    return out.strip()
+
+
 def publish_direct_meta(
     video_path: Path,
     story: ProcessedStory,
@@ -168,12 +179,16 @@ def publish_direct_meta(
         "upload_phase": "FINISH",
         "video_id": video_id,
         "video_state": "PUBLISHED",
-        "title": story.title[:255],
+        "title": _meta_safe_title(story.title),
         "description": caption,
         "is_ai_generated": "true",
         "access_token": access_token,
     }
     finish_resp = requests.post(start_url, data=finish_data, timeout=30)
+    if not finish_resp.ok and "1363143" in finish_resp.text:
+        logger.warning("Meta FINISH rejected title length (1363143); retrying without title...")
+        finish_data.pop("title", None)
+        finish_resp = requests.post(start_url, data=finish_data, timeout=30)
     if not finish_resp.ok:
         raise RuntimeError(f"Meta Graph FINISH phase failed ({finish_resp.status_code}): {finish_resp.text}")
 

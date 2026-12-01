@@ -24,8 +24,8 @@ from engine.whiteboard_renderer import ExplainerBeat, ExplainerTopic
 
 logger = logging.getLogger(__name__)
 
-GEMINI_PRIMARY_URL = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent"
-GEMINI_FALLBACK_URL = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-pro:generateContent"
+GEMINI_PRIMARY_URL = "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent"
+GEMINI_FALLBACK_URL = "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-pro-preview:generateContent"
 
 NEWS_EXPLAINER_SYSTEM_PROMPT = """คุณคือบรรณาธิการและผู้เชี่ยวชาญด้านการเงินของเพจ "คิดให้คุ้ม - เห็นตัวเลขจริงก่อนตัดสินใจ"
 หน้าที่ของคุณคือนำ "ข่าวเศรษฐกิจ/การเงิน/กระแสสังคม/นโยบาย" มาแปลงเป็นบทวิดีโอสั้น Whiteboard Explainer 5 Beats
