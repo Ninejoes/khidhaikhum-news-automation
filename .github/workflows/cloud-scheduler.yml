@@ -3,8 +3,11 @@ name: Cloud Auto-Publish Scheduler (24/7 Relay)
 on:
   workflow_dispatch:
   schedule:
-    # Backup watchdog ticks in case the relay chain is ever interrupted
-    - cron: '0 0,5,12,13 * * *'
+    # Backup watchdog ticks ~45 min before each Bangkok slot (07:30, 12:15, 19:30, 21:00 ICT)
+    - cron: '45 23 * * *'
+    - cron: '30 4 * * *'
+    - cron: '45 11 * * *'
+    - cron: '15 13 * * *'
 
 permissions:
   contents: read
@@ -58,13 +61,22 @@ jobs:
           print(f"[Cloud Scheduler] Next target publish slot: {bkk_slot.strftime('%Y-%m-%d %H:%M:%S')} ICT ({next_slot.strftime('%H:%M:%S')} UTC)")
           print(f"[Cloud Scheduler] Total seconds until next slot: {wait_seconds}s ({wait_seconds/60:.1f} min)")
 
-          # Max safe sleep per relay leg is 9000s (2.5 hours), well under GitHub's 6-hour job limit
-          MAX_LEG_SECONDS = 9000
+          # Keep legs <= 3600s (1 hour) with periodic heartbeats so GitHub runners do not drop idle connections
+          MAX_LEG_SECONDS = 3600
+
+          def sleep_with_heartbeat(total_secs: int, label: str) -> None:
+              remaining = max(0, int(total_secs))
+              while remaining > 0:
+                  step = min(300, remaining)
+                  time.sleep(step)
+                  remaining -= step
+                  if remaining > 0:
+                      print(f"[Cloud Scheduler] Heartbeat ({label}): {remaining}s remaining...", flush=True)
 
           if wait_seconds > MAX_LEG_SECONDS:
-              print(f"[Cloud Scheduler] Slot is > 2.5h away. Sleeping for {MAX_LEG_SECONDS}s (2.5h) then relaying to next cloud runner...")
-              time.sleep(MAX_LEG_SECONDS)
-              print("[Cloud Scheduler] Waking up from 2.5h relay leg. Spawning next cloud-scheduler.yml runner...")
+              print(f"[Cloud Scheduler] Slot is > 1h away. Sleeping for {MAX_LEG_SECONDS}s (1h) then relaying to next cloud runner...", flush=True)
+              sleep_with_heartbeat(MAX_LEG_SECONDS, "relay-leg")
+              print("[Cloud Scheduler] Waking up from 1h relay leg. Spawning next cloud-scheduler.yml runner...", flush=True)
               subprocess.run(
                   ["gh", "workflow", "run", "cloud-scheduler.yml", "--repo", repo],
                   check=True,
@@ -73,8 +85,8 @@ jobs:
               sys.exit(0)
 
           # Otherwise, sleep until exact target slot!
-          print(f"[Cloud Scheduler] Sleeping {wait_seconds}s until exact publish slot {bkk_slot.strftime('%H:%M:%S')} ICT...")
-          time.sleep(wait_seconds)
+          print(f"[Cloud Scheduler] Sleeping {wait_seconds}s until exact publish slot {bkk_slot.strftime('%H:%M:%S')} ICT...", flush=True)
+          sleep_with_heartbeat(wait_seconds, f"slot-{bkk_slot.strftime('%H:%M')}")
 
           # Check if publish-news.yml already ran in the last 30 minutes
           now_ts = int(time.time())
