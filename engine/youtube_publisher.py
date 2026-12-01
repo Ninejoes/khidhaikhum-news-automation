@@ -43,7 +43,15 @@ def _truncate_text(text: str, limit: int) -> str:
 
 def _extract_tags(story: ProcessedStory, max_total_chars: int = 420) -> list[str]:
     """Builds deduplicated YouTube tags within YouTube's 500-character limit."""
-    base_tags = ["Shorts", "คิดให้คุ้ม", "การเงิน", "วางแผนการเงิน", "ข่าวเศรษฐกิจ"]
+    base_tags = [
+        "Shorts",
+        "คิดให้คุ้ม",
+        "การเงิน",
+        "การเงินส่วนบุคคล",
+        "วางแผนการเงิน",
+        "ความรู้การเงิน",
+        "ข่าวเศรษฐกิจ",
+    ]
     hashtag_matches = re.findall(r"#([A-Za-z0-9_\u0E00-\u0E7F]+)", story.caption or "")
     if story.category:
         hashtag_matches.append(_sanitize_youtube_text(story.category))

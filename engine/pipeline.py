@@ -30,6 +30,7 @@ from engine.image_curator import (
     search_wikimedia_photo,
 )
 from engine.lofi_synthesizer import generate_lofi_background_music
+from engine.caption_notifier import notify_published_caption
 from engine.meta_publisher import ensure_publish_sources, fetch_eligible_newsroom_item, publish_reel
 from engine.tiktok_publisher import publish_tiktok_video_if_configured
 from engine.youtube_publisher import publish_youtube_short_if_configured
@@ -62,6 +63,8 @@ def _publish_video_channels(
 
     tiktok_status = publish_tiktok_video_if_configured(video_path, story)
     logger.info("TikTok publish result: %s", tiktok_status)
+
+    notify_published_caption(story, post_url, youtube_url, tiktok_status)
 
     if fb_error is not None:
         raise fb_error
