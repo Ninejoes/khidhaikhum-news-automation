@@ -86,6 +86,8 @@ def main() -> None:
     print(f"Publish Status: {result['publish_url']}")
     if result.get("youtube_url"):
         print(f"YouTube Status: {result['youtube_url']}")
+    if result.get("tiktok_url"):
+        print(f"TikTok Status: {result['tiktok_url']}")
     print("=" * 60)
 
 
