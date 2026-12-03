@@ -428,7 +428,9 @@ def deterministic_news_to_explainer(news_item: dict[str, Any]) -> ExplainerTopic
 
 
 def call_gemini_json(system_prompt: str, user_prompt: str, api_key: str) -> dict[str, Any] | None:
-    """Calls Gemini API with fallbacks across model versions."""
+    """Calls Gemini API with multi-model fallback and 503 retry."""
+    import time
+
     payload = {
         "contents": [
             {
@@ -439,25 +441,42 @@ def call_gemini_json(system_prompt: str, user_prompt: str, api_key: str) -> dict
             }
         ],
         "generationConfig": {
-            "temperature": 0.25,
+            "temperature": 0.35,
             "responseMimeType": "application/json",
         },
     }
 
+    models = (
+        "gemini-3.8-flash",
+        "gemini-2.5-flash",
+        "gemini-2.0-flash",
+        "gemini-3.1-pro-preview",
+    )
     headers = {"Content-Type": "application/json"}
-    for url in [GEMINI_PRIMARY_URL, GEMINI_FALLBACK_URL]:
-        try:
-            logger.info("Calling Gemini API: %s", url.split("/models/")[1].split(":")[0])
-            resp = requests.post(f"{url}?key={api_key}", headers=headers, json=payload, timeout=35)
-            if resp.ok:
-                data = resp.json()
-                text = data["candidates"][0]["content"]["parts"][0]["text"]
-                clean_json = re.sub(r"^```(?:json)?\s*|\s*```$", "", text.strip())
-                return json.loads(clean_json)
-            else:
-                logger.warning("Gemini model %s returned HTTP %s: %s", url, resp.status_code, resp.text[:200])
-        except Exception as exc:
-            logger.warning("Gemini call error (%s): %s", url, exc)
+    for model_name in models:
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}:generateContent"
+        for attempt in range(2):
+            try:
+                logger.info("Calling Gemini API: %s (attempt %d)", model_name, attempt + 1)
+                resp = requests.post(f"{url}?key={api_key}", headers=headers, json=payload, timeout=35)
+                if resp.ok:
+                    data = resp.json()
+                    text = data["candidates"][0]["content"]["parts"][0]["text"]
+                    clean_json = re.sub(r"^```(?:json)?\s*|\s*```$", "", text.strip(), flags=re.DOTALL).strip()
+                    idx = clean_json.find("{")
+                    if idx >= 0:
+                        parsed, _ = json.JSONDecoder().raw_decode(clean_json[idx:])
+                        return parsed
+                elif resp.status_code == 503 and attempt == 0:
+                    logger.warning("Gemini model %s returned 503; retrying once...", model_name)
+                    time.sleep(3)
+                    continue
+                else:
+                    logger.warning("Gemini model %s returned HTTP %s: %s", model_name, resp.status_code, resp.text[:180])
+                    break
+            except Exception as exc:
+                logger.warning("Gemini call error (%s): %s", model_name, exc)
+                break
 
     return None
 

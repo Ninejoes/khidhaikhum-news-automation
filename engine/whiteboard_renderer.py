@@ -442,29 +442,56 @@ def _build_sketch_pages_from_topic(topic: ExplainerTopic) -> list[dict[str, Any]
                 "y": 205,
                 "size": 66,
             })
-            step1_elems.append({
-                "kind": "sketch_icon",
-                "icon": icon_name,
-                "x": 380,
-                "y": 335,
-                "scale": 1.15,
-            })
             first_c = callouts[0] if callouts else sub_str
-            step1_elems.append({
-                "kind": "bullet_card",
-                "badge": "ต้องระวัง!" if beat.beat_id == "warning" else "ประเด็นหลัก",
-                "title": first_c,
-                "color": HIGHLIGHT_ORANGE if beat.beat_id == "warning" else HIGHLIGHT_BLUE,
-                "y": 565,
-            })
             second_c = callouts[1] if len(callouts) >= 2 else sub_str
-            step2_elems.append({
-                "kind": "bullet_card",
-                "badge": "ผลกระทบ" if beat.beat_id == "warning" else "รายละเอียด",
-                "title": second_c,
-                "color": HIGHLIGHT_YELLOW,
-                "y": 825,
-            })
+            if beat.photo_path and beat.photo_path.is_file():
+                step1_elems.append({
+                    "kind": "photo_card",
+                    "src": str(beat.photo_path),
+                    "badge": "ประเด็นสำคัญ" if beat.beat_id == "mechanism" else "จุดต้องระวัง",
+                    "caption": _trim_text(beat.photo_caption or sub_str, 30),
+                    "x": 545 if beat.beat_id == "mechanism" else 82,
+                    "y": 395,
+                    "w": 430,
+                    "h": 255,
+                    "rotate": 1.8 if beat.beat_id == "mechanism" else -1.8,
+                })
+                step1_elems.append({
+                    "kind": "bullet_card",
+                    "badge": "ต้องระวัง!" if beat.beat_id == "warning" else "ประเด็นหลัก",
+                    "title": first_c,
+                    "color": HIGHLIGHT_ORANGE if beat.beat_id == "warning" else HIGHLIGHT_BLUE,
+                    "y": 680,
+                })
+                step2_elems.append({
+                    "kind": "bullet_card",
+                    "badge": "ผลกระทบ" if beat.beat_id == "warning" else "รายละเอียด",
+                    "title": second_c,
+                    "color": HIGHLIGHT_YELLOW,
+                    "y": 900,
+                })
+            else:
+                step1_elems.append({
+                    "kind": "sketch_icon",
+                    "icon": icon_name,
+                    "x": 380,
+                    "y": 335,
+                    "scale": 1.15,
+                })
+                step1_elems.append({
+                    "kind": "bullet_card",
+                    "badge": "ต้องระวัง!" if beat.beat_id == "warning" else "ประเด็นหลัก",
+                    "title": first_c,
+                    "color": HIGHLIGHT_ORANGE if beat.beat_id == "warning" else HIGHLIGHT_BLUE,
+                    "y": 565,
+                })
+                step2_elems.append({
+                    "kind": "bullet_card",
+                    "badge": "ผลกระทบ" if beat.beat_id == "warning" else "รายละเอียด",
+                    "title": second_c,
+                    "color": HIGHLIGHT_YELLOW,
+                    "y": 825,
+                })
 
         step1_frac = 0.25 if beat.beat_id == "checklist" else 0.44
         pages.append({

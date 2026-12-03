@@ -34,7 +34,7 @@ from engine.caption_notifier import notify_published_caption
 from engine.meta_publisher import ensure_publish_sources, fetch_eligible_newsroom_item, publish_reel
 from engine.tiktok_publisher import publish_tiktok_video_if_configured
 from engine.youtube_publisher import publish_youtube_short_if_configured
-from engine.news_fetcher import RawNewsItem, fetch_latest_news
+from engine.news_fetcher import RawNewsItem, fetch_latest_news, is_duplicate_topic
 from engine.script_generator import ProcessedStory, generate_story_script
 from engine.video_renderer import render_full_video
 from engine.voice_synthesizer import synthesize_all_beats_consistent, synthesize_narration
@@ -71,6 +71,45 @@ def _publish_video_channels(
     return post_url, youtube_url, tiktok_status
 
 
+def _fetch_posted_titles_cross_platform(newsroom_url: str, siwc_token: str) -> list[str]:
+    """Collects recent posted titles from Facebook Page + Newsroom D1 to block duplicate topics."""
+    import requests as _req
+
+    titles: list[str] = []
+    fb_page_id = os.environ.get("FB_PAGE_ID", "").strip()
+    fb_token = os.environ.get("FB_PAGE_TOKEN", "").strip()
+    if fb_page_id and fb_token:
+        try:
+            r = _req.get(
+                f"https://graph.facebook.com/v27.0/{fb_page_id}/video_reels",
+                params={"fields": "title,description", "limit": 25, "access_token": fb_token},
+                timeout=10,
+            )
+            if r.ok:
+                for row in r.json().get("data", []):
+                    for field_val in (row.get("title"), row.get("description")):
+                        if field_val:
+                            first_line = str(field_val).splitlines()[0].strip()
+                            if first_line:
+                                titles.append(first_line)
+        except Exception as exc:
+            logger.debug("FB recent reel dedup check skipped: %s", exc)
+
+    if newsroom_url:
+        try:
+            hdrs = {"OAI-Sites-Authorization": f"Bearer {siwc_token}"} if siwc_token else {}
+            resp = _req.get(f"{newsroom_url.rstrip('/')}/api/news", headers=hdrs, timeout=8)
+            if resp.ok:
+                rows = resp.json() if isinstance(resp.json(), list) else (resp.json().get("items") or [])
+                for row in rows[:30]:
+                    t = str(row.get("title", "")).strip()
+                    if t:
+                        titles.append(t)
+        except Exception as exc:
+            logger.debug("Newsroom recent titles check skipped: %s", exc)
+    return titles
+
+
 def run_explainer_pipeline(
     topic_prompt: str | None = None,
     output_path: Path | None = None,
@@ -101,20 +140,16 @@ def run_explainer_pipeline(
 
         logger.info("Stage 1: Preparing Explainer topic and 5-beat storyboard...")
         slot_kind = get_scheduled_slot_kind()
+        posted_titles = _fetch_posted_titles_cross_platform(newsroom_url, siwc_token)
+        if posted_titles:
+            logger.info("Loaded %d recently posted titles for cross-platform deduplication.", len(posted_titles))
+
         if topic_prompt:
             logger.info("Using explicit user topic prompt: %s", topic_prompt)
             topic = generate_explainer_topic(topic_prompt, api_key=gemini_key)
-        elif not item_id and slot_kind in ("midday_tool", "night_qa"):
-            logger.info("Scheduled Bangkok slot [%s] -> using curated web-tool / Q&A episode", slot_kind)
-            topic = get_curated_slot_episode(slot_kind) or generate_explainer_topic(None, api_key=gemini_key)
-            news_source_url = "https://xn--42ca1cxc6bwc5a4frcc.online/"
-            active_sources = [
-                {"name": "คิดให้คุ้ม.online (เครื่องมือคำนวณการเงิน)", "url": "https://xn--42ca1cxc6bwc5a4frcc.online/"},
-                {"name": "ธนาคารแห่งประเทศไทย (ข้อมูลอ้างอิงอัตราดอกเบี้ย)", "url": "https://www.bot.or.th"},
-            ]
         else:
             news_item_dict = None
-            # Step A: Query Newsroom D1 queue or public news endpoint
+            # Step A: Query Newsroom D1 queue first (if unposted & not duplicate on FB)
             if newsroom_url and auto_secret:
                 logger.info("Checking Newsroom D1 queue for eligible news story...")
                 try:
@@ -122,45 +157,29 @@ def run_explainer_pipeline(
                         newsroom_url, auto_secret, siwc_token, item_id=item_id, mode=mode
                     )
                     if eligible:
-                        news_item_dict, active_sources = eligible
-                        active_item_id = str(news_item_dict.get("id"))
-                        logger.info(
-                            "Discovered eligible news item from D1: %s (%s)",
-                            active_item_id,
-                            news_item_dict.get("title", "")[:40],
-                        )
+                        cand_dict, cand_sources = eligible
+                        cand_title = str(cand_dict.get("title", ""))
+                        if not item_id and is_duplicate_topic(cand_title, posted_titles):
+                            logger.info("Skipping duplicate D1 topic already on Page: %s", cand_title[:50])
+                        else:
+                            news_item_dict, active_sources = cand_dict, cand_sources
+                            active_item_id = str(news_item_dict.get("id"))
+                            logger.info(
+                                "Discovered eligible news item from D1: %s (%s)",
+                                active_item_id,
+                                cand_title[:40],
+                            )
                 except Exception as d1_err:
                     logger.warning("Failed querying Newsroom queue: %s", d1_err)
 
-            # Step B: If Newsroom queue is empty, query live hot/SEO economic & trending RSS feeds
+            # Step B: Query Google Trends Thailand + hot SEO Thai finance/economy RSS feeds across ALL slots
             if not news_item_dict:
-                logger.info("No unposted news in D1 queue. Ranking hottest & highest-SEO live news...")
+                logger.info("Ranking hottest & highest-SEO live news & Google Trends TH [%s]...", slot_kind)
                 try:
                     rss_items = fetch_latest_news()
-                    if rss_items:
-                        # Avoid repeating titles already posted recently in Newsroom D1
-                        recent_norm_titles: set[str] = set()
-                        if newsroom_url:
-                            try:
-                                import requests as _req
-                                _hdrs = {"OAI-Sites-Authorization": f"Bearer {siwc_token}"} if siwc_token else {}
-                                _resp = _req.get(f"{newsroom_url.rstrip('/')}/api/news", headers=_hdrs, timeout=8)
-                                if _resp.ok:
-                                    _rows = _resp.json() if isinstance(_resp.json(), list) else (_resp.json().get("items") or [])
-                                    for _r in _rows[:20]:
-                                        _t = re.sub(r"[^\wก-๙]+", "", str(_r.get("title", "")).lower())[:36]
-                                        if _t:
-                                            recent_norm_titles.add(_t)
-                            except Exception:
-                                pass
-
-                        top_rss = rss_items[0]
-                        for cand in rss_items:
-                            cand_norm = re.sub(r"[^\wก-๙]+", "", cand.title.lower())[:36]
-                            if cand_norm and cand_norm not in recent_norm_titles:
-                                top_rss = cand
-                                break
-
+                    fresh_rss = [c for c in rss_items if not is_duplicate_topic(c.title, posted_titles)]
+                    top_rss = fresh_rss[0] if fresh_rss else (rss_items[0] if rss_items else None)
+                    if top_rss:
                         news_item_dict = {
                             "id": f"rss_{int(time.time())}",
                             "title": top_rss.title,
@@ -174,48 +193,94 @@ def run_explainer_pipeline(
                         news_source_name = top_rss.source_name
                         news_source_url = top_rss.link
                         logger.info(
-                            "Selected hottest news (score=%s): %s",
+                            "Selected hottest SEO news (score=%s): %s",
                             top_rss.metadata.get("hot_score", "?"),
-                            top_rss.title[:50],
+                            top_rss.title[:55],
                         )
                 except Exception as rss_err:
                     logger.warning("Failed fetching live RSS news: %s", rss_err)
 
-            # Step C: Convert news item to Whiteboard Explainer 5 Beats
+            # Step C: Convert live news to Whiteboard Explainer OR pick non-duplicate curated fallback
             if news_item_dict:
                 topic = convert_news_to_explainer_topic(news_item_dict, api_key=gemini_key)
                 if active_sources:
                     news_source_name = active_sources[0].get("name", news_source_name)
                     news_source_url = active_sources[0].get("url", news_source_url)
             else:
-                slot_topic = get_scheduled_slot_topic()
-                logger.info("No live news found; using scheduled editorial slot topic: %s", slot_topic)
-                topic = generate_explainer_topic(slot_topic, api_key=gemini_key)
+                curated_cand = get_curated_slot_episode(slot_kind)
+                if curated_cand and not is_duplicate_topic(curated_cand.title, posted_titles):
+                    topic = curated_cand
+                else:
+                    slot_topic = get_scheduled_slot_topic()
+                    topic = generate_explainer_topic(slot_topic, api_key=gemini_key)
 
         logger.info("Topic ready: %s (%d beats)", topic.title, len(topic.beats))
 
-        # Stage 1b: Curate 1-2 rights-cleared real photos for taped photo_card beats
-        def _topic_photo_queries(title_text: str) -> tuple[str, str]:
+        # Stage 1b: Curate 4 distinct rights-cleared editorial photos matching exact story subject
+        def _topic_photo_queries(title_text: str) -> list[tuple[str, str, str]]:
             t = title_text.lower()
             if any(k in t for k in ("ทอง", "gold")):
-                return ("Gold bullion bars", "Gold ingots")
-            if any(k in t for k in ("บ้าน", "คอนโด", "รีไฟแนนซ์", "อสังหา")):
-                return ("Modern residential house", "Bank of Thailand Bangkok")
-            if any(k in t for k in ("น้ำมัน", "ดีเซล", "เบนซิน", "ค่าไฟ")):
-                return ("Gasoline fuel pump", "Electrical substation")
-            if any(k in t for k in ("แบงก์ชาติ", "ดอกเบี้ย", "หนี้", "กนง", "สินเชื่อ")):
-                return ("Bank of Thailand Bangkok", "Thai baht banknotes")
-            if any(k in t for k in ("ai", "ชิป", "คอม", "เทคโนโลยี")):
-                return ("Microchip semiconductor", "Data center server")
-            return ("Bank of Thailand Bangkok", "Stock market trading")
+                return [
+                    ("hook", "Gold bullion bars", "ราคาทองคำตลาดโลก"),
+                    ("mechanism", "Gold coins investment", "กลไกราคาทองคำ"),
+                    ("warning", "Gold jewelry shop", "จังหวะซื้อขายทอง"),
+                    ("math", "Gold ingots", "เทียบผลตอบแทนทอง"),
+                ]
+            if any(k in t for k in ("รถ", "ev", "ยานยนต์", "ดีเซล", "เบนซิน", "น้ำมัน")):
+                return [
+                    ("hook", "Electric vehicle charging station", "ตลาดรถยนต์และพลังงาน"),
+                    ("mechanism", "Bangkok traffic road", "ต้นทุนการเดินทาง"),
+                    ("warning", "Gasoline fuel pump", "เทียบค่าน้ำมัน vs ไฟฟ้า"),
+                    ("math", "Car dealership showroom", "ตัวเลขคุ้มค่าใช้จ่าย"),
+                ]
+            if any(k in t for k in ("ไฟ", "พลังงาน", "แอร์", "โซลาร์")):
+                return [
+                    ("hook", "Electrical substation", "ต้นทุนค่าไฟฟ้า"),
+                    ("mechanism", "Solar panels roof", "ทางเลือกประหยัดพลังงาน"),
+                    ("warning", "Electric meter", "วิธีคำนวณหน่วยไฟ"),
+                    ("math", "Power transmission tower", "ประหยัดค่าไฟรายเดือน"),
+                ]
+            if any(k in t for k in ("บ้าน", "คอนโด", "รีไฟแนนซ์", "อสังหา", "กู้บ้าน")):
+                return [
+                    ("hook", "Modern residential house", "ตลาดที่อยู่อาศัย"),
+                    ("mechanism", "Mortgage contract keys", "กลไกดอกเบี้ยบ้าน"),
+                    ("warning", "House construction", "ค่าใช้จ่ายแฝงวันโอน"),
+                    ("math", "Thai baht banknotes", "คำนวณค่างวดจริง"),
+                ]
+            if any(k in t for k in ("ภาษี", "ลดหย่อน", "ประกันสังคม", "เงินเดือน")):
+                return [
+                    ("hook", "Income tax form calculator", "วางแผนภาษีและรายได้"),
+                    ("mechanism", "Office desk documents", "สิทธิประโยชน์ลดหย่อน"),
+                    ("warning", "Receipt invoice paper", "เอกสารที่ต้องเก็บ"),
+                    ("math", "Thai baht banknotes", "ตัวเลขเงินออมสุทธิ"),
+                ]
+            if any(k in t for k in ("มิจฉาชีพ", "ดูดเงิน", "สแกม", "ไซเบอร์", "แอป")):
+                return [
+                    ("hook", "Smartphone mobile banking security", "ภัยไซเบอร์และการเงิน"),
+                    ("mechanism", "Cybersecurity padlock screen", "กลลวงมิจฉาชีพ"),
+                    ("warning", "Warning sign alert", "สัญญาณอันตราย"),
+                    ("math", "Bank of Thailand Bangkok", "วิธีป้องกันบัญชี"),
+                ]
+            if any(k in t for k in ("ai", "ชิป", "คอม", "เทคโนโลยี", "หุ้น")):
+                return [
+                    ("hook", "Microchip semiconductor", "เศรษฐกิจและเทคโนโลยี"),
+                    ("mechanism", "Stock market trading", "กระแสลงทุนตลาดโลก"),
+                    ("warning", "Data center server", "ความเสี่ยงที่ต้องจับตา"),
+                    ("math", "Financial chart graph", "ตัวเลขตลาดล่าสุด"),
+                ]
+            return [
+                ("hook", "Bangkok skyline business district", topic.category or "ประเด็นเศรษฐกิจ"),
+                ("mechanism", "Bank of Thailand Bangkok", "กลไกกระทบเงินในกระเป๋า"),
+                ("warning", "Thai baht banknotes", "ข้อควรระวังค่าครองชีพ"),
+                ("math", "Financial chart graph", "เทียบตัวเลขจริง"),
+            ]
 
         curated_explainer_photos: list[CuratedPhoto] = []
         try:
-            q1, q2 = _topic_photo_queries(f"{topic.title} {topic.category}")
             photos_dir = work_dir / "photos"
             photos_dir.mkdir(parents=True, exist_ok=True)
             for idx, (beat_id_target, query, cap) in enumerate(
-                [("hook", q1, topic.category or "ภาพประกอบข่าว"), ("math", q2, "ข้อมูลเปรียบเทียบ")],
+                _topic_photo_queries(f"{topic.title} {topic.category} {topic.summary}"),
                 start=1,
             ):
                 p = search_wikimedia_photo(query, photos_dir, idx)

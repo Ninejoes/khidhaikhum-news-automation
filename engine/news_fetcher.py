@@ -19,6 +19,18 @@ logger = logging.getLogger(__name__)
 
 DEFAULT_FEEDS = [
     {
+        "name": "Google Trends Thailand (Real-time Hot Searches)",
+        "url": "https://trends.google.com/trending?geo=TH",
+        "rss": "https://trends.google.com/trending/rss?geo=TH",
+        "category": "กระแสค้นหายอดฮิต SEO",
+    },
+    {
+        "name": "Google News TH (SEO Money & Cost of Living)",
+        "url": "https://news.google.com/?hl=th&gl=TH&ceid=TH:th",
+        "rss": "https://news.google.com/rss/search?q=%E0%B8%A3%E0%B8%B2%E0%B8%84%E0%B8%B2%E0%B8%97%E0%B8%AD%E0%B8%87+OR+%E0%B8%94%E0%B8%AD%E0%B8%81%E0%B9%80%E0%B8%9A%E0%B8%B5%E0%B9%89%E0%B8%A2+OR+%E0%B8%84%E0%B9%88%E0%B8%B2%E0%B9%84%E0%B8%9F+OR+%E0%B8%9B%E0%B8%A3%E0%B8%B0%E0%B8%81%E0%B8%B1%E0%B8%99%E0%B8%AA%E0%B8%B1%E0%B8%87%E0%B8%84%E0%B8%A1+OR+%E0%B8%A5%E0%B8%94%E0%B8%AB%E0%B8%A2%E0%B9%88%E0%B8%AD%E0%B8%99%E0%B8%A0%E0%B8%B2%E0%B8%A9%E0%B8%B5+OR+%E0%B8%81%E0%B8%B9%E0%B9%89%E0%B8%9A%E0%B9%89%E0%B8%B2%E0%B8%99+OR+%E0%B8%A1%E0%B8%B4%E0%B8%88%E0%B8%89%E0%B8%B2%E0%B8%8A%E0%B8%B5%E0%B8%9E&hl=th&gl=TH&ceid=TH:th",
+        "category": "ประเด็นร้อนการเงิน SEO",
+    },
+    {
         "name": "Google News TH (Business & Finance)",
         "url": "https://news.google.com/topics/CAAqJggKIiBDQkFTRWdvSUwyMHZNRGx6TVdZU0F3SjBhQU0vQnlnQ2lnQVAB?hl=th&gl=TH&ceid=TH:th",
         "rss": "https://news.google.com/rss/headlines/section/topic/BUSINESS?hl=th&gl=TH&ceid=TH:th",
@@ -220,6 +232,32 @@ def fetch_news_from_rss(rss_url: str, source_name: str, category: str, timeout: 
         logger.warning("Failed parsing RSS %s: %s", rss_url, exc)
 
     return items
+
+
+def is_duplicate_topic(candidate_title: str, posted_titles: list[str] | set[str]) -> bool:
+    """Checks both prefix similarity and shared Thai/numeric keyword overlap to prevent repeat posts."""
+    cand_norm = _normalize_title_key(candidate_title)
+    if not cand_norm:
+        return False
+    cand_tokens = set(re.findall(r"[ก-๙a-z0-9]{2,}", candidate_title.lower()))
+    cand_nums = set(re.findall(r"\d[\d,\.]*", candidate_title))
+
+    for prev in posted_titles:
+        prev_norm = _normalize_title_key(prev)
+        if not prev_norm:
+            continue
+        if cand_norm[:28] == prev_norm[:28] or cand_norm in prev_norm or prev_norm in cand_norm:
+            return True
+        prev_tokens = set(re.findall(r"[ก-๙a-z0-9]{2,}", prev.lower()))
+        if cand_tokens and prev_tokens:
+            overlap = len(cand_tokens & prev_tokens) / max(1, min(len(cand_tokens), len(prev_tokens)))
+            if overlap >= 0.58:
+                return True
+            # Same exact key numbers + 2+ shared keywords usually means the same recurring Q&A/news story
+            prev_nums = set(re.findall(r"\d[\d,\.]*", prev))
+            if cand_nums and (cand_nums & prev_nums) and len(cand_tokens & prev_tokens) >= 2:
+                return True
+    return False
 
 
 def fetch_latest_news() -> list[RawNewsItem]:
