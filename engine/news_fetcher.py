@@ -107,6 +107,34 @@ HOT_SEO_KEYWORDS: dict[str, float] = {
     "sme": 3.5,
     "ส่งออก": 3.5,
     "gdp": 3.5,
+    # Broad viral / public-interest categories (no category limit for max reach)
+    "เตือนภัย": 5.5,
+    "ดราม่า": 5.0,
+    "ไวรัล": 5.0,
+    "กฎหมาย": 4.5,
+    "กฎใหม่": 5.0,
+    "ปรับใหม่": 4.5,
+    "จับจริง": 4.5,
+    "ตำรวจ": 4.0,
+    "pm2.5": 5.5,
+    "ฝุ่น": 4.5,
+    "น้ำท่วม": 5.5,
+    "พายุ": 5.0,
+    "แผ่นดินไหว": 5.5,
+    "กรมอุตุ": 4.5,
+    "รถไฟฟ้า": 4.5,
+    "ใบขับขี่": 4.5,
+    "ลงทะเบียน": 5.0,
+    "สิทธิ": 4.5,
+    "iphone": 4.5,
+    "มือถือ": 4.0,
+    "line": 4.5,
+    "tiktok": 4.5,
+    "facebook": 4.5,
+    "สายการบิน": 4.0,
+    "โรงพยาบาล": 4.0,
+    "โรคระบาด": 5.0,
+    "ทีมชาติ": 4.5,
 }
 
 URGENCY_TRIGGERS = ("ด่วน", "ล่าสุด", "พุ่ง", "ร่วง", "ทะลุ", "คุมเข้ม", "มาตรการ", "เตือน", "วันสุดท้าย", "ปรับขึ้น", "ปรับลด")
@@ -179,6 +207,19 @@ def score_hot_news(item: RawNewsItem) -> float:
     if re.search(r"\d+(?:[.,]\d+)?\s*(?:%|เปอร์เซ็นต์|บาท|ล้าน|แสน|หมื่น|พัน|จุด|ปี|วัน)", item.title):
         score += 3.5
 
+    # Boost real-time Google Trends TH items by actual search traffic volume
+    traffic_raw = str(item.metadata.get("approx_traffic", "")).replace(",", "").replace("+", "").strip()
+    if traffic_raw.isdigit():
+        t_val = int(traffic_raw)
+        if t_val >= 50000:
+            score += 16.0
+        elif t_val >= 10000:
+            score += 11.0
+        elif t_val >= 2000:
+            score += 7.0
+        else:
+            score += 4.0
+
     # Penalize purely routine price-ticker posts without deeper story context unless very fresh
     if item.title.startswith("ราคาน้ำมันวันนี้") and len(item.summary) < 180:
         score -= 3.0
@@ -190,7 +231,10 @@ def fetch_news_from_rss(rss_url: str, source_name: str, category: str, timeout: 
     headers = {
         "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
     }
-    ns = {"content": "http://purl.org/rss/1.0/modules/content/"}
+    ns = {
+        "content": "http://purl.org/rss/1.0/modules/content/",
+        "ht": "https://trends.google.com/trending/rss",
+    }
     items: list[RawNewsItem] = []
     try:
         resp = requests.get(rss_url, headers=headers, timeout=timeout)
@@ -207,25 +251,40 @@ def fetch_news_from_rss(rss_url: str, source_name: str, category: str, timeout: 
             item_source = _clean_html_text(item.findtext("source") or "") or (pub_match.group(1).strip() if pub_match else source_name)
 
             encoded = item.findtext("content:encoded", default="", namespaces=ns)
-            desc_raw = encoded if len(encoded or "") > 120 else (item.findtext("description") or "")
+            ht_news_title = _clean_html_text(item.findtext("ht:news_item/ht:news_item_title", default="", namespaces=ns))
+            ht_news_snippet = _clean_html_text(item.findtext("ht:news_item/ht:news_item_snippet", default="", namespaces=ns))
+            approx_traffic = _clean_html_text(item.findtext("ht:approx_traffic", default="", namespaces=ns))
+
+            if ht_news_title and ht_news_title.lower() not in title.lower():
+                title = f"{title}: {ht_news_title}"
+            desc_raw = (
+                f"{ht_news_title}. {ht_news_snippet}".strip(". ")
+                if (ht_news_title or ht_news_snippet)
+                else (encoded if len(encoded or "") > 120 else (item.findtext("description") or ""))
+            )
             desc_full = _clean_html_text(desc_raw)
             if len(desc_full) > 650:
                 cut = desc_full[:650].rfind(" ")
                 desc = desc_full[:cut].strip() if cut > 350 else desc_full[:650].strip()
             else:
                 desc = desc_full
-            link = (item.findtext("link") or "").strip()
+            link = (
+                _clean_html_text(item.findtext("ht:news_item/ht:news_item_url", default="", namespaces=ns))
+                or (item.findtext("link") or "").strip()
+            )
             pub_date = (item.findtext("pubDate") or datetime.now(timezone.utc).isoformat()).strip()
 
-            if len(title) >= 10:
+            if len(title) >= 4:
                 news_obj = RawNewsItem(
                     title=title,
-                    summary=desc,
+                    summary=desc or title,
                     link=link,
                     source_name=item_source,
                     published_at=pub_date,
                     category=category,
                 )
+                if approx_traffic:
+                    news_obj.metadata["approx_traffic"] = approx_traffic
                 news_obj.metadata["hot_score"] = score_hot_news(news_obj)
                 items.append(news_obj)
     except Exception as exc:

@@ -293,12 +293,26 @@ def run_explainer_pipeline(
                     ("warning", "Warning sign alert", "สัญญาณอันตราย"),
                     ("math", "Bank of Thailand Bangkok", "วิธีป้องกันบัญชี"),
                 ]
-            if any(k in t for k in ("ai", "ชิป", "คอม", "เทคโนโลยี", "หุ้น")):
+            if any(k in t for k in ("ฝุ่น", "pm2.5", "พายุ", "น้ำท่วม", "ฝน", "อากาศ", "แผ่นดินไหว")):
                 return [
-                    ("hook", "Microchip semiconductor", "เศรษฐกิจและเทคโนโลยี"),
-                    ("mechanism", "Stock market trading", "กระแสลงทุนตลาดโลก"),
-                    ("warning", "Data center server", "ความเสี่ยงที่ต้องจับตา"),
-                    ("math", "Financial chart graph", "ตัวเลขตลาดล่าสุด"),
+                    ("hook", "Bangkok air pollution smog", "สถานการณ์ล่าสุดในไทย"),
+                    ("mechanism", "Weather radar storm", "สาเหตุและพื้นที่กระทบ"),
+                    ("warning", "Flood street rain", "จุดที่ต้องเฝ้าระวัง"),
+                    ("math", "Medical face mask health", "วิธีป้องกันและรับมือ"),
+                ]
+            if any(k in t for k in ("กฎหมาย", "ตำรวจ", "ปรับ", "ใบขับขี่", "จราจร", "จับ")):
+                return [
+                    ("hook", "Thailand police traffic", "ประเด็นกฎหมายและสังคม"),
+                    ("mechanism", "Courthouse gavel law", "สาระสำคัญกฎใหม่"),
+                    ("warning", "Warning sign alert", "โทษปรับและข้อควรระวัง"),
+                    ("math", "Thai driver license road", "ผลกระทบต่อคนทั่วไป"),
+                ]
+            if any(k in t for k in ("ai", "ชิป", "คอม", "เทคโนโลยี", "หุ้น", "iphone", "มือถือ", "tiktok", "line", "facebook")):
+                return [
+                    ("hook", "Smartphone technology digital", "กระแสเทคโนโลยีและโซเชียล"),
+                    ("mechanism", "Microchip semiconductor", "สิ่งที่เปลี่ยนไปล่าสุด"),
+                    ("warning", "Cybersecurity padlock screen", "ข้อควรระวังผู้ใช้งาน"),
+                    ("math", "Stock market trading", "ตัวเลขและผลกระทบ"),
                 ]
             return [
                 ("hook", "Bangkok skyline business district", topic.category or "ประเด็นเศรษฐกิจ"),
