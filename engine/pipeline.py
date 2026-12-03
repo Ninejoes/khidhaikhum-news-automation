@@ -18,6 +18,7 @@ from pathlib import Path
 
 from engine.explainer_script_generator import (
     ExplainerTopic,
+    build_evening_digest_explainer,
     convert_news_to_explainer_topic,
     generate_explainer_topic,
     get_scheduled_slot_topic,
@@ -173,13 +174,41 @@ def run_explainer_pipeline(
                     logger.warning("Failed querying Newsroom queue: %s", d1_err)
 
             # Step B: Query Google Trends Thailand + hot SEO Thai finance/economy RSS feeds across ALL slots
-            if not news_item_dict:
+            evening_digest_items: list[dict] = []
+            if not news_item_dict or slot_kind == "evening_news":
                 logger.info("Ranking hottest & highest-SEO live news & Google Trends TH [%s]...", slot_kind)
                 try:
                     rss_items = fetch_latest_news()
                     fresh_rss = [c for c in rss_items if not is_duplicate_topic(c.title, posted_titles)]
-                    top_rss = fresh_rss[0] if fresh_rss else (rss_items[0] if rss_items else None)
-                    if top_rss:
+                    pool = fresh_rss or rss_items
+                    if slot_kind == "evening_news" and len(pool) >= 2:
+                        picked: list = []
+                        picked_titles: list[str] = []
+                        if news_item_dict:
+                            picked.append(news_item_dict)
+                            picked_titles.append(str(news_item_dict.get("title", "")))
+                        for cand in pool:
+                            if is_duplicate_topic(cand.title, picked_titles):
+                                continue
+                            picked.append({
+                                "id": f"rss_{int(time.time())}_{len(picked)}",
+                                "title": cand.title,
+                                "summary": cand.summary,
+                                "impact": "กระทบต่อต้นทุน ค่าครองชีพ และเงินในกระเป๋าที่เราต้องวางแผนล่วงหน้า",
+                                "script": cand.summary,
+                                "category": cand.category,
+                                "sources": [{"name": cand.source_name, "url": cand.link}],
+                            })
+                            picked_titles.append(cand.title)
+                            if len(picked) >= 3:
+                                break
+                        evening_digest_items = picked
+                        if picked and not active_sources:
+                            active_sources = [s for it in picked for s in it.get("sources", [])][:4]
+                            news_source_name = picked[0]["sources"][0]["name"]
+                            news_source_url = picked[0]["sources"][0]["url"]
+                    elif not news_item_dict and pool:
+                        top_rss = pool[0]
                         news_item_dict = {
                             "id": f"rss_{int(time.time())}",
                             "title": top_rss.title,
@@ -200,8 +229,11 @@ def run_explainer_pipeline(
                 except Exception as rss_err:
                     logger.warning("Failed fetching live RSS news: %s", rss_err)
 
-            # Step C: Convert live news to Whiteboard Explainer OR pick non-duplicate curated fallback
-            if news_item_dict:
+            # Step C: Convert evening 3-story digest, single live news, OR non-duplicate curated fallback
+            if slot_kind == "evening_news" and len(evening_digest_items) >= 2:
+                logger.info("Building long-form 3-story Evening Digest (%d hot stories)...", len(evening_digest_items))
+                topic = build_evening_digest_explainer(evening_digest_items, api_key=gemini_key)
+            elif news_item_dict:
                 topic = convert_news_to_explainer_topic(news_item_dict, api_key=gemini_key)
                 if active_sources:
                     news_source_name = active_sources[0].get("name", news_source_name)

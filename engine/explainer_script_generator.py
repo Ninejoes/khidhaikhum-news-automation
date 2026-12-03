@@ -533,6 +533,126 @@ def convert_news_to_explainer_topic(
     return deterministic_news_to_explainer(news_item)
 
 
+def build_evening_digest_explainer(
+    news_items: list[dict[str, Any]],
+    api_key: str | None = None,
+) -> ExplainerTopic:
+    """Builds a longer (~2-2.5 min) evening summary Whiteboard Explainer covering top 3 daily hot issues."""
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+
+    items = [it for it in news_items if it.get("title")][:3]
+    if len(items) == 1:
+        return convert_news_to_explainer_topic(items[0], api_key=api_key)
+
+    today_th = datetime.now(ZoneInfo("Asia/Bangkok")).strftime("%d/%m/%Y")
+    key = api_key or os.environ.get("GEMINI_API_KEY", "").strip()
+
+    if key:
+        stories_block = "\n".join(
+            f"{i}. หัวข้อ: {it.get('title','')}\n   สรุป: {it.get('summary','')[:280]}"
+            for i, it in enumerate(items, start=1)
+        )
+        system = (
+            "คุณคือบรรณาธิการข่าวเศรษฐกิจเพจ 'คิดให้คุ้ม' หน้าที่คือสรุป 3 ข่าวร้อนประจำวันให้เป็นคลิปยาว 2 - 2.5 นาที (280-360 คำ) "
+            "แบ่งเป็น 5 Beats: hook (สรุปเปิด 3 ประเด็นร้อนวันนี้), mechanism (เจาะข่าวที่ 1 พร้อมตัวเลข), "
+            "warning (เจาะข่าวที่ 2 ผลกระทบกระเป๋าตังค์), math (เจาะข่าวที่ 3 เทียบตัวเลขชัดๆ), "
+            "checklist (สรุป 3 วิธีรับมือ + ปิดท้ายว่า อยากคำนวณเลขของคุณเอง กดลิงก์ที่หน้าโปรไฟล์ได้เลย). "
+            "ตั้ง title แบบ SEO น่าคลิก ตอบเป็น JSON เท่านั้นตามโครงสร้าง title, category, summary, caption, beats[{beat_id,doodle_name,title,subtitle,callouts,spoken_script}]."
+        )
+        obj = call_gemini_json(system, f"สรุป 3 ข่าวร้อนวันที่ {today_th}:\n{stories_block}", key)
+        if obj and obj.get("beats") and len(obj["beats"]) >= 5:
+            beats = [
+                ExplainerBeat(
+                    beat_id=str(b.get("beat_id", bid)),
+                    doodle_name=b.get("doodle_name")
+                    if b.get("doodle_name") in ["bank", "calculator", "checklist", "house", "money_bag", "refinance", "warning", "chart", "globe"]
+                    else select_doodle_for_text(b.get("title", "")),
+                    title=str(b.get("title", ""))[:32],
+                    subtitle=str(b.get("subtitle", ""))[:42],
+                    callouts=[str(x) for x in b.get("callouts", [])[:3]],
+                    spoken_script=str(b.get("spoken_script", "")),
+                )
+                for bid, b in zip(("hook", "mechanism", "warning", "math", "checklist"), obj["beats"][:5])
+            ]
+            if all(b.spoken_script.strip() for b in beats):
+                return ExplainerTopic(
+                    title=str(obj.get("title", f"สรุป 3 ข่าวร้อนการเงินวันนี้ ({today_th})")),
+                    category=str(obj.get("category", "สรุปข่าวร้อนทั้งวัน")),
+                    summary=str(obj.get("summary", items[0].get("summary", ""))),
+                    caption=str(obj.get("caption", "")),
+                    beats=beats,
+                )
+
+    # Deterministic 3-story evening summary (~2 min)
+    n1 = items[0]
+    n2 = items[1] if len(items) > 1 else items[0]
+    n3 = items[2] if len(items) > 2 else n2
+    digest_title = f"สรุป 3 ข่าวร้อนการเงินวันนี้ ({today_th}): {n1['title'][:34]}"
+    beats = [
+        ExplainerBeat(
+            beat_id="hook",
+            doodle_name=select_doodle_for_text(n1["title"]),
+            title="สรุป 3 ข่าวร้อนวันนี้!",
+            subtitle=n1["title"][:42],
+            callouts=[f"🔥 1) {n1['title'][:48]}", f"⚡ 2) {n2['title'][:48]}"],
+            spoken_script=(
+                f"สรุป 3 ประเด็นร้อนเศรษฐกิจและการเงินที่กระทบเงินในกระเป๋าวันนี้ครับ "
+                f"เรื่องแรก {n1['title']} เรื่องที่สอง {n2['title']} และเรื่องที่สาม {n3['title']} มาไล่ดูตัวเลขจริงทีละเรื่องเลยครับ"
+            ),
+        ),
+        ExplainerBeat(
+            beat_id="mechanism",
+            doodle_name=select_doodle_for_text(n1["title"]),
+            title=n1["title"][:30],
+            subtitle="ประเด็นร้อนอันดับ 1 วันนี้",
+            callouts=[n1.get("summary", n1["title"])[:62], "เช็กผลกระทบต่อราคาและเงินออม"],
+            spoken_script=f"ประเด็นแรกที่คนค้นหามากที่สุดวันนี้คือ {n1['title']} โดย {n1.get('summary', '')[:170]} ซึ่งมีผลโดยตรงต่อการตัดสินใจเรื่องเงินช่วงนี้ครับ",
+        ),
+        ExplainerBeat(
+            beat_id="warning",
+            doodle_name=select_doodle_for_text(n2["title"]),
+            title=n2["title"][:30],
+            subtitle="ประเด็นร้อนอันดับ 2 ที่ต้องจับตา",
+            callouts=[n2.get("summary", n2["title"])[:62], "กระทบต้นทุนค่าครองชีพโดยตรง"],
+            spoken_script=f"ต่อกันที่เรื่องที่สองครับ {n2['title']} {n2.get('summary', '')[:170]} จุดนี้คนทำงานและเจ้าของกิจการต้องเผื่อค่าใช้จ่ายล่วงหน้าไว้ด้วยครับ",
+        ),
+        ExplainerBeat(
+            beat_id="math",
+            doodle_name=select_doodle_for_text(n3["title"]),
+            title=n3["title"][:30],
+            subtitle="ประเด็นที่ 3 และตัวเลขที่ต้องรู้",
+            callouts=[n3.get("summary", n3["title"])[:62], "เปรียบเทียบทางเลือกก่อนจ่ายจริง"],
+            spoken_script=f"และเรื่องที่สามของวันนี้ {n3['title']} {n3.get('summary', '')[:170]} เวลาเจอข่าวแบบนี้ให้ลองเช็กตัวเลขจริงก่อนตัดสินใจเสมอครับ",
+        ),
+        ExplainerBeat(
+            beat_id="checklist",
+            doodle_name="checklist",
+            title="3 ข้อรับมือข่าวร้อนวันนี้",
+            subtitle="วางแผนการเงินให้คุ้มทุกวัน",
+            callouts=[
+                f"1. เช็กเรื่อง {n1['title'][:32]}",
+                f"2. เผื่องบรับมือ {n2['title'][:32]}",
+                "3. เปรียบเทียบตัวเลขก่อนตัดสินใจทุกครั้ง",
+            ],
+            spoken_script="สรุปสั้นๆ ให้จำง่าย 3 ข้อครับ เช็กประเด็นหลัก วางแผนงบสำรอง และเทียบตัวเลขจริงก่อนจ่ายเสมอ อยากคำนวณเลขของคุณเอง กดลิงก์ที่หน้าโปรไฟล์ได้เลย แล้วคอมเมนต์คุยกันครับ",
+        ),
+    ]
+    return ExplainerTopic(
+        title=digest_title,
+        category="สรุปข่าวร้อนทั้งวัน",
+        summary=f"รวม 3 ข่าวร้อนเศรษฐกิจและการเงินประจำวันที่ {today_th}: {n1['title']} | {n2['title']} | {n3['title']}",
+        caption=(
+            f"📰【{digest_title}】\n"
+            f"💡 รวม 3 ประเด็นร้อนกระทบเงินในกระเป๋าวันนี้ในคลิปเดียว 👇\n\n"
+            f"1️⃣ {n1['title']}\n2️⃣ {n2['title']}\n3️⃣ {n3['title']}\n\n"
+            f"🔗 อยากคำนวณเลขของคุณเอง กดลิงก์ที่หน้าโปรไฟล์ได้เลย! (คิดให้คุ้ม.online)\n"
+            f"#คิดให้คุ้ม #สรุปข่าวเศรษฐกิจ #ข่าวการเงินวันนี้ #ค่าครองชีพ"
+        ),
+        beats=beats,
+    )
+
+
 def get_scheduled_slot_topic() -> str:
     """Returns scheduled topic prompt aligned with 07:30, 12:15, 19:30, 21:00 Bangkok slots."""
     from engine.slot_topics import get_scheduled_slot_kind
