@@ -20,16 +20,16 @@ from pathlib import Path
 # Add project root to sys.path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from engine.pipeline import run_explainer_pipeline, run_pipeline
+from engine.pipeline import run_explainer_pipeline, run_photo_post_pipeline, run_pipeline
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Think for Value Automated Video Reel Engine")
     parser.add_argument(
         "--mode",
-        choices=["explainer", "news"],
+        choices=["explainer", "news", "photo-post"],
         default="explainer",
-        help="Engine mode: 'explainer' (Whiteboard Doodly 2min) or 'news' (Breaking News 35s)",
+        help="Engine mode: 'explainer', 'news', or 'photo-post' (Facebook Photo Post)",
     )
     parser.add_argument(
         "--topic",
@@ -69,6 +69,13 @@ def main() -> None:
             output_path=target_out,
             publish=args.publish,
             item_id=args.item_id,
+        )
+    elif args.mode == "photo-post":
+        target_out = args.output or Path("outputs/news-photo-post.png")
+        result = run_photo_post_pipeline(
+            topic_prompt=args.topic,
+            output_path=target_out,
+            publish=args.publish,
         )
     else:
         target_out = args.output or Path("outputs/latest-reel.mp4")
