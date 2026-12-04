@@ -10,6 +10,7 @@ on:
         type: choice
         options:
           - whiteboard-explainer
+          - photo-post
           - auto
           - summary
           - breaking
@@ -156,7 +157,7 @@ jobs:
           .venv/bin/python main.py --mode explainer "${TOPIC_ARG[@]}" "${ITEM_ARG[@]}" --output outputs/whiteboard-reel.mp4
 
       - name: Render News Reel (Preview Mode)
-        if: inputs.mode != 'whiteboard-explainer' && inputs.publish != true && github.event_name == 'workflow_dispatch'
+        if: inputs.mode != 'whiteboard-explainer' && inputs.mode != 'photo-post' && inputs.publish != true && github.event_name == 'workflow_dispatch'
         env:
           NEWSROOM_URL: ${{ secrets.NEWSROOM_URL }}
           AUTO_PUBLISH_SECRET: ${{ secrets.AUTO_PUBLISH_SECRET }}
@@ -169,12 +170,37 @@ jobs:
           REQUESTED_ITEM_ID: ${{ inputs.item_id || '' }}
         run: .venv/bin/python renderer/run.py --render-only --output outputs/news-reel.mp4
 
+      - name: Render or Publish News Photo Post to Facebook
+        if: steps.dedup.outputs.skip != 'true' && github.event_name == 'workflow_dispatch' && inputs.mode == 'photo-post'
+        env:
+          NEWSROOM_URL: ${{ secrets.NEWSROOM_URL }}
+          AUTO_PUBLISH_SECRET: ${{ secrets.AUTO_PUBLISH_SECRET }}
+          SIWC_BYPASS_TOKEN: ${{ secrets.SIWC_BYPASS_TOKEN }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          FB_PAGE_ID: ${{ secrets.FB_PAGE_ID }}
+          FB_PAGE_TOKEN: ${{ secrets.FB_PAGE_TOKEN }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          CHROME_PATH: /usr/bin/google-chrome
+        run: |
+          TOPIC_ARG=()
+          if [ -n "${{ inputs.topic }}" ]; then
+            TOPIC_ARG=(--topic "${{ inputs.topic }}")
+          fi
+          PUB_ARG=()
+          if [ "${{ inputs.publish }}" = "true" ]; then
+            PUB_ARG=(--publish)
+          fi
+          .venv/bin/python main.py --mode photo-post "${TOPIC_ARG[@]}" "${PUB_ARG[@]}" --output outputs/news-photo-post.png
+
       - name: Upload rendered video preview
         if: github.event_name == 'workflow_dispatch' && inputs.publish != true
         uses: actions/upload-artifact@v4
         with:
           name: reel-preview
-          path: outputs/*.mp4
+          path: |
+            outputs/*.mp4
+            outputs/*.png
           if-no-files-found: ignore
           retention-days: 1
 

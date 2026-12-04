@@ -3,9 +3,11 @@ name: Cloud Auto-Publish Scheduler (24/7 Relay)
 on:
   workflow_dispatch:
   schedule:
-    # Backup watchdog ticks ~45 min before each Bangkok slot (07:30, 12:15, 19:30, 21:00 ICT)
+    # Backup watchdog ticks ~45 min before each Bangkok slot (07:30, 10:00, 12:15, 15:30, 19:30, 21:00 ICT)
     - cron: '45 23 * * *'
+    - cron: '15 2 * * *'
     - cron: '30 4 * * *'
+    - cron: '45 7 * * *'
     - cron: '45 11 * * *'
     - cron: '15 13 * * *'
 
@@ -42,20 +44,27 @@ jobs:
           bkk_now = now + datetime.timedelta(hours=7)
           print(f"[Cloud Scheduler] Current Bangkok time: {bkk_now.strftime('%Y-%m-%d %H:%M:%S')} ICT")
 
-          # Target daily UTC slots corresponding to 07:30, 12:15, 19:30, 21:00 Bangkok (UTC+7)
-          slot_hours_utc = [(0, 30), (5, 15), (12, 30), (14, 0)]
+          # Target daily UTC slots: 07:30, 10:00 (photo-post), 12:15, 15:30 (photo-post), 19:30, 21:00 Bangkok (UTC+7)
+          slot_specs_utc = [
+              (0, 30, "whiteboard-explainer"),
+              (3, 0, "photo-post"),
+              (5, 15, "whiteboard-explainer"),
+              (8, 30, "photo-post"),
+              (12, 30, "whiteboard-explainer"),
+              (14, 0, "whiteboard-explainer"),
+          ]
 
           candidates = []
           for day_offset in (0, 1):
               base_date = (now + datetime.timedelta(days=day_offset)).date()
-              for h, m in slot_hours_utc:
+              for h, m, mode in slot_specs_utc:
                   dt = datetime.datetime(base_date.year, base_date.month, base_date.day, h, m, 0, tzinfo=datetime.timezone.utc)
                   # Only pick slots that are at least 45 seconds in the future
                   if (dt - now).total_seconds() > 45:
-                      candidates.append(dt)
+                      candidates.append((dt, mode))
 
-          candidates.sort()
-          next_slot = candidates[0]
+          candidates.sort(key=lambda x: x[0])
+          next_slot, next_mode = candidates[0]
           wait_seconds = int((next_slot - now).total_seconds())
           bkk_slot = next_slot + datetime.timedelta(hours=7)
           print(f"[Cloud Scheduler] Next target publish slot: {bkk_slot.strftime('%Y-%m-%d %H:%M:%S')} ICT ({next_slot.strftime('%H:%M:%S')} UTC)")
@@ -109,11 +118,11 @@ jobs:
                       break
 
           if not recent_active:
-              print(f"[Cloud Scheduler] FIRING scheduled publish-news.yml at {datetime.datetime.now(datetime.timezone.utc).isoformat()}!")
+              print(f"[Cloud Scheduler] FIRING scheduled publish-news.yml ({next_mode}) at {datetime.datetime.now(datetime.timezone.utc).isoformat()}!")
               subprocess.run(
                   [
                       "gh", "workflow", "run", "publish-news.yml",
-                      "-f", "mode=whiteboard-explainer",
+                      "-f", f"mode={next_mode}",
                       "-f", "publish=true",
                       "--repo", repo,
                   ],
