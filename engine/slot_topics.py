@@ -451,19 +451,19 @@ def get_scheduled_slot_kind(now_bkk: datetime | None = None) -> str:
     dt = now_bkk or datetime.now(ZoneInfo("Asia/Bangkok"))
     h = dt.hour
     if 5 <= h < 11:
-        return "morning_news"  # 07:30 น. ข่าวด่วนเช้า
+        return "morning_news"  # 07:30 น. ข่าวร้อน/ไวรัลเช้า
     if 11 <= h < 16:
-        return "midday_tool"   # 12:15 น. เกร็ดความรู้/ตัวเลขจากเครื่องมือในเว็บ
+        return "midday_news"   # 12:15 น. ข่าวเด็ดร้อนแรง & รู้ทันข่าวรอบโลก
     if 16 <= h < 20:
-        return "evening_news"  # 19:30 น. สรุปข่าวเด่นเย็น
-    return "night_qa"          # 21:00 น. คลิปสั้นถามตอบ (Q&A)
+        return "evening_news"  # 19:30 น. คลิปยาวสรุปข่าวเด่นทั้งวัน
+    return "night_qa"          # 21:00 น. ข่าวร้อนค่ำ / ถามตอบ (Q&A)
 
 
 def get_curated_slot_episode(slot_kind: str, now_bkk: datetime | None = None) -> ExplainerTopic | None:
-    """Return daily rotating curated episode for 12:15 (midday_tool) or 21:00 (night_qa)."""
+    """Return daily rotating curated episode as fallback when live news is unavailable."""
     dt = now_bkk or datetime.now(ZoneInfo("Asia/Bangkok"))
     day_idx = dt.date().toordinal()
-    if slot_kind == "midday_tool":
+    if slot_kind in ("midday_tool", "midday_news"):
         pool = get_midday_tool_topics()
         return pool[day_idx % len(pool)]
     if slot_kind == "night_qa":

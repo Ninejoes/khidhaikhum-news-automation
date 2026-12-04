@@ -32,7 +32,13 @@ from engine.image_curator import (
 )
 from engine.lofi_synthesizer import generate_lofi_background_music
 from engine.caption_notifier import notify_published_caption
-from engine.meta_publisher import ensure_publish_sources, fetch_eligible_newsroom_item, publish_reel
+from engine.meta_publisher import (
+    ensure_publish_sources,
+    fetch_eligible_newsroom_item,
+    publish_photo_post_meta,
+    publish_reel,
+)
+from engine.photo_post import render_news_photo_card
 from engine.tiktok_publisher import publish_tiktok_video_if_configured
 from engine.youtube_publisher import publish_youtube_short_if_configured
 from engine.news_fetcher import RawNewsItem, fetch_latest_news, is_duplicate_topic
@@ -80,21 +86,23 @@ def _fetch_posted_titles_cross_platform(newsroom_url: str, siwc_token: str) -> l
     fb_page_id = os.environ.get("FB_PAGE_ID", "").strip()
     fb_token = os.environ.get("FB_PAGE_TOKEN", "").strip()
     if fb_page_id and fb_token:
-        try:
-            r = _req.get(
-                f"https://graph.facebook.com/v27.0/{fb_page_id}/video_reels",
-                params={"fields": "title,description", "limit": 25, "access_token": fb_token},
-                timeout=10,
-            )
-            if r.ok:
-                for row in r.json().get("data", []):
-                    for field_val in (row.get("title"), row.get("description")):
-                        if field_val:
-                            first_line = str(field_val).splitlines()[0].strip()
-                            if first_line:
-                                titles.append(first_line)
-        except Exception as exc:
-            logger.debug("FB recent reel dedup check skipped: %s", exc)
+        for edge, fields in (("video_reels", "title,description"), ("posts", "message")):
+            try:
+                r = _req.get(
+                    f"https://graph.facebook.com/v27.0/{fb_page_id}/{edge}",
+                    params={"fields": fields, "limit": 20, "access_token": fb_token},
+                    timeout=10,
+                )
+                if r.ok:
+                    for row in r.json().get("data", []):
+                        for k in fields.split(","):
+                            field_val = row.get(k)
+                            if field_val:
+                                first_line = str(field_val).splitlines()[0].strip()
+                                if first_line:
+                                    titles.append(first_line)
+            except Exception as exc:
+                logger.debug("FB recent %s dedup check skipped: %s", edge, exc)
 
     if newsroom_url:
         try:
@@ -173,15 +181,16 @@ def run_explainer_pipeline(
                 except Exception as d1_err:
                     logger.warning("Failed querying Newsroom queue: %s", d1_err)
 
-            # Step B: Query Google Trends Thailand + hot SEO Thai finance/economy RSS feeds across ALL slots
+            # Step B: Query Google Trends Thailand + hot SEO Thai & world RSS feeds across ALL slots
             evening_digest_items: list[dict] = []
-            if not news_item_dict or slot_kind == "evening_news":
+            is_digest_slot = slot_kind in ("morning_news", "midday_news", "evening_news")
+            if not news_item_dict or is_digest_slot:
                 logger.info("Ranking hottest & highest-SEO live news & Google Trends TH [%s]...", slot_kind)
                 try:
                     rss_items = fetch_latest_news()
                     fresh_rss = [c for c in rss_items if not is_duplicate_topic(c.title, posted_titles)]
                     pool = fresh_rss or rss_items
-                    if slot_kind == "evening_news" and len(pool) >= 2:
+                    if is_digest_slot and len(pool) >= 2:
                         picked: list = []
                         picked_titles: list[str] = []
                         if news_item_dict:
@@ -194,7 +203,7 @@ def run_explainer_pipeline(
                                 "id": f"rss_{int(time.time())}_{len(picked)}",
                                 "title": cand.title,
                                 "summary": cand.summary,
-                                "impact": "กระทบต่อต้นทุน ค่าครองชีพ และเงินในกระเป๋าที่เราต้องวางแผนล่วงหน้า",
+                                "impact": "ประเด็นร้อนที่คนไทยต้องรู้ทันและเตรียมรับมือ",
                                 "script": cand.summary,
                                 "category": cand.category,
                                 "sources": [{"name": cand.source_name, "url": cand.link}],
@@ -213,7 +222,7 @@ def run_explainer_pipeline(
                             "id": f"rss_{int(time.time())}",
                             "title": top_rss.title,
                             "summary": top_rss.summary,
-                            "impact": "กระทบต่อต้นทุน ค่าครองชีพ และเงินในกระเป๋าที่เราต้องวางแผนล่วงหน้า",
+                            "impact": "ประเด็นร้อนที่คนไทยต้องรู้ทันและเตรียมรับมือ",
                             "script": top_rss.summary,
                             "category": top_rss.category,
                             "sources": [{"name": top_rss.source_name, "url": top_rss.link}],
@@ -229,9 +238,9 @@ def run_explainer_pipeline(
                 except Exception as rss_err:
                     logger.warning("Failed fetching live RSS news: %s", rss_err)
 
-            # Step C: Convert evening 3-story digest, single live news, OR non-duplicate curated fallback
-            if slot_kind == "evening_news" and len(evening_digest_items) >= 2:
-                logger.info("Building long-form 3-story Evening Digest (%d hot stories)...", len(evening_digest_items))
+            # Step C: Convert 3-story breaking/evening digest, single live news, OR non-duplicate curated fallback
+            if is_digest_slot and len(evening_digest_items) >= 2:
+                logger.info("Building 3-story hot news digest [%s] (%d hot stories)...", slot_kind, len(evening_digest_items))
                 topic = build_evening_digest_explainer(evening_digest_items, api_key=gemini_key)
             elif news_item_dict:
                 topic = convert_news_to_explainer_topic(news_item_dict, api_key=gemini_key)
@@ -300,12 +309,19 @@ def run_explainer_pipeline(
                     ("warning", "Flood street rain", "จุดที่ต้องเฝ้าระวัง"),
                     ("math", "Medical face mask health", "วิธีป้องกันและรับมือ"),
                 ]
-            if any(k in t for k in ("กฎหมาย", "ตำรวจ", "ปรับ", "ใบขับขี่", "จราจร", "จับ")):
+            if any(k in t for k in ("กราดยิง", "ยิง", "ไฟไหม้", "ระเบิด", "อาชญากรรม", "จับกุม", "ตำรวจ", "กฎหมาย", "ปรับ", "ใบขับขี่", "จราจร")):
                 return [
-                    ("hook", "Thailand police traffic", "ประเด็นกฎหมายและสังคม"),
-                    ("mechanism", "Courthouse gavel law", "สาระสำคัญกฎใหม่"),
-                    ("warning", "Warning sign alert", "โทษปรับและข้อควรระวัง"),
-                    ("math", "Thai driver license road", "ผลกระทบต่อคนทั่วไป"),
+                    ("hook", "Emergency police siren night", "ข่าวด่วน & เหตุการณ์สำคัญ"),
+                    ("mechanism", "Thailand police traffic", "ลำดับเหตุการณ์และสาเหตุ"),
+                    ("warning", "Warning sign alert", "จุดต้องระวังและวิธีเอาตัวรอด"),
+                    ("math", "Courthouse gavel law", "ข้อเท็จจริงและมาตรการล่าสุด"),
+                ]
+            if any(k in t for k in ("สงคราม", "โจมตี", "รอบโลก", "ต่างประเทศ", "สหรัฐ", "จีน", "ทรัมป์", "อิสราเอล", "รัสเซีย", "ยูเครน")):
+                return [
+                    ("hook", "World globe geopolitics", "รู้ทันข่าวรอบโลก"),
+                    ("mechanism", "United Nations assembly", "เบื้องหลังสถานการณ์โลก"),
+                    ("warning", "Oil tanker ship ocean", "ผลกระทบต่อเศรษฐกิจและไทย"),
+                    ("math", "Financial chart graph", "ตัวเลขสำคัญที่ต้องจับตา"),
                 ]
             if any(k in t for k in ("ai", "ชิป", "คอม", "เทคโนโลยี", "หุ้น", "iphone", "มือถือ", "tiktok", "line", "facebook")):
                 return [
@@ -491,4 +507,122 @@ def run_pipeline(
             "publish_url": post_url,
             "youtube_url": youtube_url,
             "tiktok_url": tiktok_url,
+        }
+
+
+def _pick_photo_query_for_text(text: str) -> str:
+    t = text.lower()
+    if any(k in t for k in ("กราดยิง", "ยิง", "ไฟไหม้", "ระเบิด", "อาชญากรรม", "จับกุม", "ตำรวจ")):
+        return "Emergency police siren night"
+    if any(k in t for k in ("สงคราม", "โจมตี", "รอบโลก", "ต่างประเทศ", "สหรัฐ", "จีน", "ทรัมป์")):
+        return "World globe geopolitics"
+    if any(k in t for k in ("ฝุ่น", "pm2.5", "พายุ", "น้ำท่วม", "ฝน", "แผ่นดินไหว")):
+        return "Weather radar storm"
+    if any(k in t for k in ("ทอง", "gold")):
+        return "Gold bullion bars"
+    if any(k in t for k in ("น้ำมัน", "เบนซิน", "ดีเซล", "รถ", "ev")):
+        return "Bangkok traffic road"
+    if any(k in t for k in ("ไฟ", "พลังงาน", "โซลาร์")):
+        return "Electrical substation"
+    if any(k in t for k in ("ai", "ชิป", "หุ้น", "iphone", "มือถือ", "tiktok", "line", "facebook")):
+        return "Smartphone technology digital"
+    return "Bangkok skyline business district"
+
+
+def run_photo_post_pipeline(
+    topic_prompt: str | None = None,
+    output_path: Path | None = None,
+    publish: bool = False,
+) -> dict[str, str]:
+    """Render and optionally publish a daily 1080x1350 Facebook News Photo Post."""
+    newsroom_url = os.environ.get("NEWSROOM_URL", "").strip()
+    siwc_token = os.environ.get("SIWC_BYPASS_TOKEN", "").strip()
+    gemini_key = os.environ.get("GEMINI_API_KEY", "").strip()
+    posted_titles = _fetch_posted_titles_cross_platform(newsroom_url, siwc_token)
+
+    with tempfile.TemporaryDirectory(prefix="khidhaikhum-photo-") as temp_dir_str:
+        work_dir = Path(temp_dir_str)
+        if topic_prompt:
+            topic = generate_explainer_topic(topic_prompt, api_key=gemini_key)
+            source_name = "คิดให้คุ้ม"
+        else:
+            rss_items = fetch_latest_news()
+            fresh = [c for c in rss_items if not is_duplicate_topic(c.title, posted_titles)]
+            chosen = (fresh or rss_items)[0]
+            news_dict = {
+                "id": f"photo_{int(time.time())}",
+                "title": chosen.title,
+                "summary": chosen.summary,
+                "impact": "ประเด็นร้อนที่คนไทยต้องรู้ทันและเตรียมรับมือ",
+                "script": chosen.summary,
+                "category": chosen.category,
+                "sources": [{"name": chosen.source_name, "url": chosen.link}],
+            }
+            topic = convert_news_to_explainer_topic(news_dict, api_key=gemini_key)
+            source_name = chosen.source_name
+
+        photo_query = _pick_photo_query_for_text(f"{topic.title} {topic.category} {topic.summary}")
+        curated = search_wikimedia_photo(photo_query, work_dir, 1)
+        bullets = [c for b in topic.beats[1:4] for c in (b.callouts or [b.subtitle]) if c][:3]
+        if not bullets:
+            bullets = [topic.summary[:95]]
+
+        final_output = output_path or (Path.cwd() / "outputs" / "news-photo-post.png")
+        render_news_photo_card(
+            title=topic.title,
+            category=topic.category or "รู้ทันข่าวร้อน",
+            summary=topic.summary,
+            bullets=bullets,
+            source_name=source_name,
+            photo_path=curated.local_path if curated else None,
+            output_path=final_output,
+        )
+
+        bullet_lines = "\n".join(f"• {b}" for b in bullets)
+        from engine.explainer_script_generator import _infer_seo_hashtags
+
+        tags_str = " ".join(_infer_seo_hashtags(topic.title, topic.summary)[:6])
+        caption_parts = [
+            f"🚨【{topic.title.strip()}】",
+            topic.summary.strip(),
+            f"📌 สรุปประเด็นสำคัญ:\n{bullet_lines}",
+            f"💬 อ่านแล้วคิดเห็นยังไง คอมเมนต์คุยกันได้เลยครับ\n📰 ที่มา: {source_name}",
+            tags_str,
+        ]
+        if curated:
+            caption_parts.append(f"เครดิตภาพ: {curated.credit} ({curated.license_name})")
+        caption = "\n\n".join(p for p in caption_parts if p).strip()
+
+        post_url = "render_only"
+        if publish:
+            page_id = os.environ.get("FB_PAGE_ID", "").strip()
+            page_token = os.environ.get("FB_PAGE_TOKEN", "").strip()
+            if not page_id or not page_token:
+                raise RuntimeError("FB_PAGE_ID and FB_PAGE_TOKEN are required for photo-post publish.")
+            post_url = publish_photo_post_meta(final_output, caption, page_id, page_token)
+            try:
+                photo_story = ProcessedStory(
+                    title=topic.title,
+                    category=topic.category or "รู้ทันข่าวร้อน",
+                    summary=topic.summary,
+                    script=topic.summary,
+                    caption=caption,
+                    scenes=[],
+                    source_name=source_name,
+                    source_url="https://facebook.com/1183632304836932",
+                )
+                notify_published_caption(
+                    photo_story,
+                    post_url,
+                    "Facebook Photo Post",
+                    "Facebook Only",
+                )
+            except Exception as exc:
+                logger.warning("Photo post Telegram notification skipped: %s", exc)
+
+        return {
+            "title": topic.title,
+            "video_path": str(final_output),
+            "video_size": str(final_output.stat().st_size),
+            "publish_url": post_url,
         }

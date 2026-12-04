@@ -199,6 +199,35 @@ def publish_direct_meta(
     return reel_url
 
 
+def publish_photo_post_meta(
+    image_path: Path,
+    caption: str,
+    page_id: str,
+    access_token: str,
+) -> str:
+    """Publishes a single photo + caption post to Facebook Page via Graph API."""
+    logger.info("Publishing Photo Post directly to Facebook Page %s...", page_id)
+    photos_url = f"https://graph.facebook.com/{GRAPH_VERSION}/{page_id}/photos"
+    with image_path.open("rb") as f:
+        resp = requests.post(
+            photos_url,
+            data={
+                "caption": caption,
+                "published": "true",
+                "access_token": access_token,
+            },
+            files={"source": (image_path.name, f, "image/png")},
+            timeout=60,
+        )
+    if not resp.ok:
+        raise RuntimeError(f"Meta Graph Photo Post failed ({resp.status_code}): {resp.text}")
+    res = resp.json()
+    post_id = res.get("post_id") or res.get("id") or ""
+    post_url = f"https://www.facebook.com/{post_id}" if post_id else "published"
+    logger.info("Facebook accepted the Photo Post: %s", post_url)
+    return post_url
+
+
 def save_story_to_newsroom_mcp(
     story: ProcessedStory,
     base_url: str,
