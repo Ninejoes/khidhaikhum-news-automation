@@ -287,23 +287,22 @@ def _build_sketch_pages_from_topic(topic: ExplainerTopic) -> list[dict[str, Any]
                 step1_elems.append({
                     "kind": "photo_card",
                     "src": str(beat.photo_path),
-                    "badge": "ข่าว & ตัวเลข",
-                    "caption": _trim_text(beat.photo_caption or topic.category or "ประเด็นสำคัญ", 32),
+                    "badge": "ข่าวจริงวันนี้",
+                    "caption": _trim_text(beat.photo_caption or topic.category or "ประเด็นสำคัญ", 36),
                     "x": 74,
-                    "y": 445,
-                    "w": 450,
-                    "h": 285,
-                    "rotate": -2.2,
+                    "y": 405,
+                    "w": 932,
+                    "h": 420,
+                    "rotate": 0.0,
                 })
-                step2_elems.append({
-                    "kind": "phone_mockup",
-                    "tag": "SUMMARY",
-                    "stat": _extract_highlight_number(sub_str + " " + " ".join(callouts)) or "เช็กตัวเลขจริง",
-                    "headline": sub_str,
-                    "x": 552,
-                    "y": 455,
-                    "w": 440,
-                })
+                if not callouts:
+                    step2_elems.append({
+                        "kind": "bullet_card",
+                        "badge": "สรุปข่าวด่วน",
+                        "title": sub_str,
+                        "color": HIGHLIGHT_YELLOW,
+                        "y": 900,
+                    })
             else:
                 step1_elems.append({
                     "kind": "sketch_icon",
@@ -327,7 +326,7 @@ def _build_sketch_pages_from_topic(topic: ExplainerTopic) -> list[dict[str, Any]
                     "badge": "จับตาประเด็น",
                     "title": callouts[0],
                     "color": HIGHLIGHT_YELLOW,
-                    "y": 845,
+                    "y": 900 if (beat.photo_path and beat.photo_path.is_file()) else 845,
                 })
 
         elif beat.beat_id == "checklist":
@@ -386,16 +385,16 @@ def _build_sketch_pages_from_topic(topic: ExplainerTopic) -> list[dict[str, Any]
                 "y": 385,
             })
             if beat.photo_path and beat.photo_path.is_file():
-                step2_elems.append({
+                step1_elems.append({
                     "kind": "photo_card",
                     "src": str(beat.photo_path),
                     "badge": "เทียบชัดๆ",
-                    "caption": _trim_text(beat.photo_caption or "ข้อมูลประกอบ", 28),
-                    "x": 545,
-                    "y": 685,
-                    "w": 430,
-                    "h": 240,
-                    "rotate": 2.0,
+                    "caption": _trim_text(beat.photo_caption or "ภาพข่าวประกอบ", 36),
+                    "x": 74,
+                    "y": 585,
+                    "w": 932,
+                    "h": 310,
+                    "rotate": 0.0,
                 })
                 if callouts:
                     step2_elems.append({
@@ -403,8 +402,7 @@ def _build_sketch_pages_from_topic(topic: ExplainerTopic) -> list[dict[str, Any]
                         "badge": "สรุปตัวเลข",
                         "title": callouts[0],
                         "color": HIGHLIGHT_GREEN,
-                        "y": 700,
-                        "w": 445,
+                        "y": 955,
                     })
             else:
                 if callouts:
@@ -449,26 +447,19 @@ def _build_sketch_pages_from_topic(topic: ExplainerTopic) -> list[dict[str, Any]
                     "kind": "photo_card",
                     "src": str(beat.photo_path),
                     "badge": "ประเด็นสำคัญ" if beat.beat_id == "mechanism" else "จุดต้องระวัง",
-                    "caption": _trim_text(beat.photo_caption or sub_str, 30),
-                    "x": 545 if beat.beat_id == "mechanism" else 82,
-                    "y": 395,
-                    "w": 430,
-                    "h": 255,
-                    "rotate": 1.8 if beat.beat_id == "mechanism" else -1.8,
+                    "caption": _trim_text(beat.photo_caption or sub_str, 36),
+                    "x": 74,
+                    "y": 355,
+                    "w": 932,
+                    "h": 410,
+                    "rotate": 0.0,
                 })
-                step1_elems.append({
+                step2_elems.append({
                     "kind": "bullet_card",
                     "badge": "ต้องระวัง!" if beat.beat_id == "warning" else "ประเด็นหลัก",
                     "title": first_c,
                     "color": HIGHLIGHT_ORANGE if beat.beat_id == "warning" else HIGHLIGHT_BLUE,
-                    "y": 680,
-                })
-                step2_elems.append({
-                    "kind": "bullet_card",
-                    "badge": "ผลกระทบ" if beat.beat_id == "warning" else "รายละเอียด",
-                    "title": second_c,
-                    "color": HIGHLIGHT_YELLOW,
-                    "y": 900,
+                    "y": 845,
                 })
             else:
                 step1_elems.append({
@@ -1012,8 +1003,8 @@ html, body {{
 .cover-visual-row {{
   width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 0 12px;
 }}
-.cover-photo-wrap {{ width: 470px; transform: rotate(-2.5deg); flex-shrink: 0; }}
-.cover-photo-img {{ width: 100%; height: 320px; object-fit: cover; border-radius: 8px; border: 2px solid rgba(42,33,27,0.2); display: block; }}
+.cover-photo-wrap {{ width: 545px; transform: rotate(0deg); flex-shrink: 0; }}
+.cover-photo-img {{ width: 100%; height: 375px; object-fit: cover; border-radius: 10px; border: 2px solid rgba(42,33,27,0.2); display: block; }}
 .cover-icon-wrap {{
   width: 420px; height: 350px; background: rgba(255,253,248,0.88); border: 4px solid #2A211B;
   border-radius: 28px; display: flex; align-items: center; justify-content: center;
@@ -1025,7 +1016,7 @@ html, body {{
 }}
 .cover-icon-wrap .wash-fill {{ opacity: 1 !important; }}
 .cover-mascot {{
-  width: 410px; height: 420px; object-fit: contain;
+  width: 345px; height: 360px; object-fit: contain;
   filter: drop-shadow(0 12px 16px rgba(42,33,27,0.20));
 }}
 .cover-footer-pill {{

@@ -66,6 +66,30 @@ DEFAULT_FEEDS = [
         "rss": "https://www.matichon.co.th/economy/feed",
         "category": "เศรษฐกิจและการเงิน",
     },
+    {
+        "name": "มติชน ข่าวเด่นทั้งหมด",
+        "url": "https://www.matichon.co.th",
+        "rss": "https://www.matichon.co.th/feed",
+        "category": "รู้ทันข่าวเด่นประเทศไทย",
+    },
+    {
+        "name": "ข่าวสด ข่าวด่วนและไวรัล",
+        "url": "https://www.khaosod.co.th",
+        "rss": "https://www.khaosod.co.th/feed",
+        "category": "ข่าวด่วน & กระแสสังคม",
+    },
+    {
+        "name": "ประชาชาติธุรกิจ",
+        "url": "https://www.prachachat.net",
+        "rss": "https://www.prachachat.net/feed",
+        "category": "เศรษฐกิจ & ปากท้อง",
+    },
+    {
+        "name": "ไทยโพสต์ ข่าวเด่น",
+        "url": "https://www.thaipost.net",
+        "rss": "https://www.thaipost.net/feed",
+        "category": "ข่าวเด่นวันนี้",
+    },
 ]
 
 # High-search-volume SEO & consumer-impact Thai keywords
@@ -242,6 +266,10 @@ def score_hot_news(item: RawNewsItem) -> float:
     if item.title.startswith("ราคาน้ำมันวันนี้") and len(item.summary) < 180:
         score -= 3.0
 
+    # Prefer articles from publishers that include a real news photograph
+    if item.metadata.get("image_url"):
+        score += 3.5
+
     return round(score, 2)
 
 
@@ -252,6 +280,7 @@ def fetch_news_from_rss(rss_url: str, source_name: str, category: str, timeout: 
     ns = {
         "content": "http://purl.org/rss/1.0/modules/content/",
         "ht": "https://trends.google.com/trending/rss",
+        "media": "http://search.yahoo.com/mrss/",
     }
     items: list[RawNewsItem] = []
     try:
@@ -269,16 +298,39 @@ def fetch_news_from_rss(rss_url: str, source_name: str, category: str, timeout: 
             item_source = _clean_html_text(item.findtext("source") or "") or (pub_match.group(1).strip() if pub_match else source_name)
 
             encoded = item.findtext("content:encoded", default="", namespaces=ns)
+            raw_desc = item.findtext("description") or ""
             ht_news_title = _clean_html_text(item.findtext("ht:news_item/ht:news_item_title", default="", namespaces=ns))
             ht_news_snippet = _clean_html_text(item.findtext("ht:news_item/ht:news_item_snippet", default="", namespaces=ns))
             approx_traffic = _clean_html_text(item.findtext("ht:approx_traffic", default="", namespaces=ns))
+            ht_picture = _clean_html_text(item.findtext("ht:picture", default="", namespaces=ns))
+
+            # Extract actual news image URL from RSS media tags, enclosure, or HTML img
+            image_url = ""
+            for m_el in (
+                item.find("media:content", ns),
+                item.find("media:thumbnail", ns),
+                item.find("enclosure"),
+            ):
+                if m_el is not None and m_el.attrib.get("url"):
+                    cand_img = str(m_el.attrib["url"]).strip()
+                    if cand_img.startswith("http"):
+                        image_url = cand_img
+                        break
+            if not image_url:
+                for html_blob in (encoded, raw_desc):
+                    img_m = re.search(r'<img[^>]+src=["\'](https?://[^"\']+)["\']', html_blob or "", re.I)
+                    if img_m and not any(bad in img_m.group(1).lower() for bad in ("emoji", "gravatar", "pixel", "logo-s", ".svg")):
+                        image_url = html.unescape(img_m.group(1).strip())
+                        break
+            if not image_url and ht_picture.startswith("http"):
+                image_url = ht_picture
 
             if ht_news_title and ht_news_title.lower() not in title.lower():
                 title = f"{title}: {ht_news_title}"
             desc_raw = (
                 f"{ht_news_title}. {ht_news_snippet}".strip(". ")
                 if (ht_news_title or ht_news_snippet)
-                else (encoded if len(encoded or "") > 120 else (item.findtext("description") or ""))
+                else (encoded if len(encoded or "") > 120 else raw_desc)
             )
             desc_full = _clean_html_text(desc_raw)
             if len(desc_full) > 650:
@@ -303,6 +355,8 @@ def fetch_news_from_rss(rss_url: str, source_name: str, category: str, timeout: 
                 )
                 if approx_traffic:
                     news_obj.metadata["approx_traffic"] = approx_traffic
+                if image_url:
+                    news_obj.metadata["image_url"] = image_url
                 news_obj.metadata["hot_score"] = score_hot_news(news_obj)
                 items.append(news_obj)
     except Exception as exc:

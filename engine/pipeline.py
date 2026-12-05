@@ -28,6 +28,7 @@ from engine.image_curator import (
     FALLBACK_EDITORIAL_PHOTOS,
     CuratedPhoto,
     curate_photos_for_scenes,
+    download_article_photo,
     search_wikimedia_photo,
 )
 from engine.lofi_synthesizer import generate_lofi_background_music
@@ -206,6 +207,8 @@ def run_explainer_pipeline(
                                 "impact": "ประเด็นร้อนที่คนไทยต้องรู้ทันและเตรียมรับมือ",
                                 "script": cand.summary,
                                 "category": cand.category,
+                                "image_url": str(cand.metadata.get("image_url", "")),
+                                "article_url": cand.link,
                                 "sources": [{"name": cand.source_name, "url": cand.link}],
                             })
                             picked_titles.append(cand.title)
@@ -225,6 +228,8 @@ def run_explainer_pipeline(
                             "impact": "ประเด็นร้อนที่คนไทยต้องรู้ทันและเตรียมรับมือ",
                             "script": top_rss.summary,
                             "category": top_rss.category,
+                            "image_url": str(top_rss.metadata.get("image_url", "")),
+                            "article_url": top_rss.link,
                             "sources": [{"name": top_rss.source_name, "url": top_rss.link}],
                         }
                         active_sources = news_item_dict["sources"]
@@ -341,18 +346,68 @@ def run_explainer_pipeline(
         try:
             photos_dir = work_dir / "photos"
             photos_dir.mkdir(parents=True, exist_ok=True)
-            for idx, (beat_id_target, query, cap) in enumerate(
-                _topic_photo_queries(f"{topic.title} {topic.category} {topic.summary}"),
-                start=1,
-            ):
-                p = search_wikimedia_photo(query, photos_dir, idx)
-                if p:
-                    curated_explainer_photos.append(p)
-                    for b in topic.beats:
-                        if b.beat_id == beat_id_target:
-                            b.photo_path = p.local_path
-                            b.photo_caption = cap
-                            break
+            digest_list = evening_digest_items if not topic_prompt else []
+            single_item = news_item_dict if not topic_prompt else None
+
+            if len(digest_list) >= 2:
+                # 3-story digest: match EACH beat's real article photo directly to that beat's news story
+                story_slots = [
+                    ("hook", digest_list[0], "ข่าวเด่นอันดับ 1"),
+                    ("mechanism", digest_list[0], digest_list[0].get("title", "")[:28]),
+                    ("warning", digest_list[1], digest_list[1].get("title", "")[:28]),
+                    ("math", digest_list[2] if len(digest_list) >= 3 else digest_list[1], (digest_list[2] if len(digest_list) >= 3 else digest_list[1]).get("title", "")[:28]),
+                ]
+                downloaded_by_id: dict[str, CuratedPhoto] = {}
+                for idx, (beat_id_target, st_item, cap) in enumerate(story_slots, start=1):
+                    st_key = str(st_item.get("id") or st_item.get("title") or idx)
+                    st_src = ((st_item.get("sources") or [{}])[0]).get("name", "")
+                    st_link = str(st_item.get("article_url") or ((st_item.get("sources") or [{}])[0]).get("url", ""))
+                    st_img = str(st_item.get("image_url") or "")
+                    p: CuratedPhoto | None = None
+                    if beat_id_target == "mechanism" and st_key in downloaded_by_id:
+                        # Prefer a second distinct accurate topic photo for Story 1 mechanism if available
+                        q = _pick_photo_query_for_text(f"{st_item.get('title', '')} {st_item.get('category', '')}")
+                        p = search_wikimedia_photo(q, photos_dir, idx) or downloaded_by_id[st_key]
+                    else:
+                        p = download_article_photo(st_link, st_img, photos_dir, idx, source_name=st_src)
+                        if not p:
+                            q = _pick_photo_query_for_text(f"{st_item.get('title', '')} {st_item.get('category', '')}")
+                            p = search_wikimedia_photo(q, photos_dir, idx)
+                        if p:
+                            downloaded_by_id[st_key] = p
+                    if p:
+                        curated_explainer_photos.append(p)
+                        for b in topic.beats:
+                            if b.beat_id == beat_id_target:
+                                b.photo_path = p.local_path
+                                b.photo_caption = cap or p.credit
+                                break
+            else:
+                # Single-story / custom topic: prioritize real news article photo on hook, verified Wikipedia images on other beats
+                real_article_photo: CuratedPhoto | None = None
+                if single_item:
+                    s_src = ((single_item.get("sources") or [{}])[0]).get("name", "")
+                    s_link = str(single_item.get("article_url") or ((single_item.get("sources") or [{}])[0]).get("url", ""))
+                    s_img = str(single_item.get("image_url") or "")
+                    real_article_photo = download_article_photo(s_link, s_img, photos_dir, 0, source_name=s_src)
+                for idx, (beat_id_target, query, cap) in enumerate(
+                    _topic_photo_queries(f"{topic.title} {topic.category} {topic.summary}"),
+                    start=1,
+                ):
+                    p = (
+                        real_article_photo
+                        if (beat_id_target == "hook" and real_article_photo is not None)
+                        else search_wikimedia_photo(query, photos_dir, idx)
+                    )
+                    if not p and real_article_photo is not None:
+                        p = real_article_photo
+                    if p:
+                        curated_explainer_photos.append(p)
+                        for b in topic.beats:
+                            if b.beat_id == beat_id_target:
+                                b.photo_path = p.local_path
+                                b.photo_caption = cap
+                                break
         except Exception as photo_err:
             logger.warning("Real photo curation skipped: %s", photo_err)
 
@@ -545,6 +600,11 @@ def run_photo_post_pipeline(
         if topic_prompt:
             topic = generate_explainer_topic(topic_prompt, api_key=gemini_key)
             source_name = "คิดให้คุ้ม"
+            curated = search_wikimedia_photo(
+                _pick_photo_query_for_text(f"{topic.title} {topic.category} {topic.summary}"),
+                work_dir,
+                1,
+            )
         else:
             rss_items = fetch_latest_news()
             fresh = [c for c in rss_items if not is_duplicate_topic(c.title, posted_titles)]
@@ -560,9 +620,17 @@ def run_photo_post_pipeline(
             }
             topic = convert_news_to_explainer_topic(news_dict, api_key=gemini_key)
             source_name = chosen.source_name
-
-        photo_query = _pick_photo_query_for_text(f"{topic.title} {topic.category} {topic.summary}")
-        curated = search_wikimedia_photo(photo_query, work_dir, 1)
+            curated = download_article_photo(
+                chosen.link,
+                str(chosen.metadata.get("image_url", "")),
+                work_dir,
+                1,
+                source_name=chosen.source_name,
+            ) or search_wikimedia_photo(
+                _pick_photo_query_for_text(f"{topic.title} {topic.category} {topic.summary}"),
+                work_dir,
+                1,
+            )
         bullets = [c for b in topic.beats[1:4] for c in (b.callouts or [b.subtitle]) if c][:3]
         if not bullets:
             bullets = [topic.summary[:95]]
