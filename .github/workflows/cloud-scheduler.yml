@@ -3,13 +3,8 @@ name: Cloud Auto-Publish Scheduler (24/7 Relay)
 on:
   workflow_dispatch:
   schedule:
-    # Backup watchdog ticks ~45 min before each Bangkok slot (07:30, 10:00, 12:15, 15:30, 19:30, 21:00 ICT)
+    # Single daily morning watchdog tick (avoids mid-day concurrency cancellations against active 24/7 relay)
     - cron: '45 23 * * *'
-    - cron: '15 2 * * *'
-    - cron: '30 4 * * *'
-    - cron: '45 7 * * *'
-    - cron: '45 11 * * *'
-    - cron: '15 13 * * *'
 
 permissions:
   contents: read
