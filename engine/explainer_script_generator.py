@@ -24,8 +24,8 @@ from engine.whiteboard_renderer import ExplainerBeat, ExplainerTopic
 
 logger = logging.getLogger(__name__)
 
-GEMINI_PRIMARY_URL = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent"
-GEMINI_FALLBACK_URL = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent"
+GEMINI_PRIMARY_URL = "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent"
+GEMINI_FALLBACK_URL = "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent"
 
 NEWS_EXPLAINER_SYSTEM_PROMPT = """คุณคือบรรณาธิการข่าวและนักวิเคราะห์ของเพจ "คิดให้คุ้ม - รู้ทันข่าว & ตัวเลขจริง"
 หน้าที่ของคุณคือนำ "ข่าวด่วน/อาชญากรรม/รู้ทันข่าวรอบโลก/กระแสสังคม/เศรษฐกิจ" มาแปลงเป็นบทวิดีโอสั้น Whiteboard Explainer 5 Beats
@@ -474,8 +474,8 @@ def call_gemini_json(system_prompt: str, user_prompt: str, api_key: str) -> dict
     }
 
     models = (
-        "gemini-2.5-flash",
-        "gemini-2.0-flash",
+        "gemini-3.8-flash",
+        "gemini-3.5-flash-lite",
         "gemini-3.1-pro-preview",
     )
     headers = {"Content-Type": "application/json"}

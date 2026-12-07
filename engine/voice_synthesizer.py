@@ -51,10 +51,8 @@ async def _synthesize_edge_tts(script: str, output_path: Path, voice: str = DEFA
 
 
 def _synthesize_gemini_tts(script: str, output_path: Path, api_key: str) -> bool:
-    """Generates Thai speech using Gemini TTS Interactions API with rate-limit retry."""
-    model = os.environ.get("GEMINI_TTS_MODEL", "gemini-2.5-flash-preview-tts").strip()
-    if model == "gemini-3.8-flash-tts":
-        model = "gemini-2.5-flash-preview-tts"
+    """Generates Thai speech using Gemini 3.8 Flash TTS Interactions API with rate-limit retry."""
+    model = os.environ.get("GEMINI_TTS_MODEL", "gemini-3.8-flash-tts").strip()
     voice = os.environ.get("GEMINI_TTS_VOICE", "Charon").strip()
     style = (
         "A calm, warm, low-pitched adult Thai male news anchor; "
