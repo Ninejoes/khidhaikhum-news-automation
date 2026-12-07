@@ -149,6 +149,9 @@ def _load_font_css() -> str:
     return "\n".join(rules)
 
 
+_THAI_ATTACHED = frozenset("\u0e30\u0e31\u0e32\u0e33\u0e34\u0e35\u0e36\u0e37\u0e38\u0e39\u0e3a\u0e45\u0e46\u0e47\u0e48\u0e49\u0e4a\u0e4b\u0e4c\u0e4d\u0e4e")
+
+
 def _split_subtitles(text: str, max_chars: int = 34) -> list[str]:
     clean = re.sub(r"\s+", " ", text or "").strip()
     if not clean:
@@ -166,8 +169,18 @@ def _split_subtitles(text: str, max_chars: int = 34) -> list[str]:
             if cur:
                 chunks.append(cur)
             if len(part) > max_chars:
-                for i in range(0, len(part), max_chars):
-                    chunks.append(part[i : i + max_chars])
+                idx = 0
+                while idx < len(part):
+                    end = min(len(part), idx + max_chars)
+                    if end < len(part):
+                        while end > idx + 12 and part[end] in _THAI_ATTACHED:
+                            end -= 1
+                        if len(part) - end <= 3 and end > idx + 14:
+                            end = max(idx + 14, len(part) - 5)
+                            while end > idx + 10 and part[end] in _THAI_ATTACHED:
+                                end -= 1
+                    chunks.append(part[idx:end])
+                    idx = end
                 cur = ""
             else:
                 cur = part

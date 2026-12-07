@@ -327,6 +327,9 @@ def fetch_news_from_rss(rss_url: str, source_name: str, category: str, timeout: 
 
             if ht_news_title and ht_news_title.lower() not in title.lower():
                 title = f"{title}: {ht_news_title}"
+            if len(title) > 130:
+                sp_t = title[:130].rfind(" ")
+                title = title[:sp_t].strip() if sp_t > 70 else title[:130].strip()
             desc_raw = (
                 f"{ht_news_title}. {ht_news_snippet}".strip(". ")
                 if (ht_news_title or ht_news_snippet)

@@ -24,8 +24,8 @@ from engine.whiteboard_renderer import ExplainerBeat, ExplainerTopic
 
 logger = logging.getLogger(__name__)
 
-GEMINI_PRIMARY_URL = "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent"
-GEMINI_FALLBACK_URL = "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-pro-preview:generateContent"
+GEMINI_PRIMARY_URL = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent"
+GEMINI_FALLBACK_URL = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent"
 
 NEWS_EXPLAINER_SYSTEM_PROMPT = """คุณคือบรรณาธิการข่าวและนักวิเคราะห์ของเพจ "คิดให้คุ้ม - รู้ทันข่าว & ตัวเลขจริง"
 หน้าที่ของคุณคือนำ "ข่าวด่วน/อาชญากรรม/รู้ทันข่าวรอบโลก/กระแสสังคม/เศรษฐกิจ" มาแปลงเป็นบทวิดีโอสั้น Whiteboard Explainer 5 Beats
@@ -254,6 +254,21 @@ def _clean_headline_prefix(raw_title: str) -> str:
     return t or raw_title.strip()
 
 
+def _cap_spoken(text: str, max_chars: int = 210) -> str:
+    """Caps spoken narration cleanly at space/Thai-cluster boundaries for 10-18s beat pacing."""
+    clean = " ".join((text or "").split()).strip()
+    if len(clean) <= max_chars:
+        return clean
+    sp = clean[:max_chars].rfind(" ")
+    if sp >= int(max_chars * 0.55):
+        return clean[:sp].strip()
+    # Avoid breaking right before Thai combining marks/vowels
+    cut = max_chars
+    while cut > int(max_chars * 0.5) and clean[cut] in "\u0e30\u0e31\u0e32\u0e33\u0e34\u0e35\u0e36\u0e37\u0e38\u0e39\u0e3a\u0e46\u0e47\u0e48\u0e49\u0e4a\u0e4b\u0e4c\u0e4d\u0e4e":
+        cut -= 1
+    return clean[:cut].strip()
+
+
 def _split_clean_clauses(text: str, max_chars: int = 66) -> list[str]:
     """Splits Thai text at natural clause/space boundaries without ever cutting a word in half."""
     raw_parts = re.split(r"[;\n•]+|\s+(?=ขณะที่|ส่วน|โดย|หลัง|แต่|รวมถึง|ส่งผลให้|ทำให้)", text)
@@ -283,7 +298,7 @@ def _split_clean_clauses(text: str, max_chars: int = 66) -> list[str]:
 def deterministic_news_to_explainer(news_item: dict[str, Any]) -> ExplainerTopic:
     """Transforms a verified D1/RSS news item into 5 rich, non-truncated beats using its real script & bullets."""
     raw_title = news_item.get("title", "").strip() or "สรุปข่าวเศรษฐกิจล่าสุด"
-    clean_title = _clean_headline_prefix(raw_title)
+    clean_title = _cap_spoken(_clean_headline_prefix(raw_title), max_chars=115)
     summary = news_item.get("summary", "").strip() or clean_title
     impact = news_item.get("impact", "").strip() or "ส่งผลต่อทิศทางดอกเบี้ย ต้นทุน และเงินในกระเป๋าที่ต้องวางแผนล่วงหน้า"
     raw_script = news_item.get("script", "").strip()
@@ -324,27 +339,38 @@ def deterministic_news_to_explainer(news_item: dict[str, Any]) -> ExplainerTopic
     short_title = title_clauses[0] if title_clauses else clean_title[:38]
     sub_hook = title_clauses[1] if len(title_clauses) > 1 else (summary_clauses[0] if summary_clauses else "สรุปตัวเลขจริงและผลกระทบ")
 
-    # Build 5-beat spoken scripts with immediate Question/Number Hook (zero greetings!)
-    script_clauses = _split_clean_clauses(raw_script or f"{summary} {impact}", max_chars=95)
+    # Build 5-beat spoken scripts with immediate Question/Number Hook (zero greetings, capped <= ~75s total)
+    short_spoken_title = _cap_spoken(clean_title, max_chars=90)
+    script_clauses = _split_clean_clauses(raw_script or f"{summary} {impact}", max_chars=90)
     hook_prefix = f"รู้ยังครับ? {num_highlight1}!" if num_highlight1 != "ตัวเลขเศรษฐกิจล่าสุด" else "รู้ยังครับ?"
     if len(script_clauses) >= 4:
         n_sc = len(script_clauses)
-        hook_spoken = f"{hook_prefix} {clean_title} — {script_clauses[0]}"
-        mech_spoken = " ".join(script_clauses[1 : max(2, n_sc // 2)])
-        warn_spoken = f"{impact}"
-        math_spoken = " ".join(script_clauses[max(2, n_sc // 2) :])
+        hook_spoken = _cap_spoken(f"{hook_prefix} {short_spoken_title} — {script_clauses[0]}", 170)
+        mech_spoken = _cap_spoken(" ".join(script_clauses[1 : max(2, min(4, n_sc // 2 + 1))]), 210)
+        warn_tail = " ".join(script_clauses[max(2, n_sc // 2) : max(3, n_sc - 1)])
+        warn_spoken = _cap_spoken(warn_tail or impact, 195)
+        math_spoken = _cap_spoken(
+            f"สรุปประเด็นสำคัญ: {script_clauses[-1]} ตัวเลขที่ต้องจับตาคือ {num_highlight1}",
+            195,
+        )
     else:
-        hook_spoken = f"{hook_prefix} {clean_title} เรื่องนี้กระทบเงินในกระเป๋าคุณยังไง มาดูตัวเลขจริงกันครับ!"
-        mech_spoken = summary
-        warn_spoken = impact
-        math_spoken = raw_script if raw_script else f"ตัวเลขสำคัญในข่าวนี้คือ {num_highlight1} และ {num_highlight2}"
+        hook_spoken = _cap_spoken(
+            f"{hook_prefix} {short_spoken_title} เรื่องนี้กระทบยังไง มาดูข้อมูลจริงกันครับ!",
+            170,
+        )
+        mech_spoken = _cap_spoken(summary, 210)
+        warn_spoken = _cap_spoken(summary_clauses[1] if len(summary_clauses) > 1 and "ประเด็นร้อนที่คนไทย" in impact else impact, 195)
+        math_spoken = _cap_spoken(
+            raw_script if raw_script else f"ตัวเลขสำคัญในข่าวนี้คือ {num_highlight1} และ {num_highlight2}",
+            195,
+        )
 
-    c_hook_1 = all_fact_clauses[0] if len(all_fact_clauses) > 0 else clean_title
+    c_hook_1 = all_fact_clauses[0] if len(all_fact_clauses) > 0 else short_spoken_title
     c_hook_2 = all_fact_clauses[1] if len(all_fact_clauses) > 1 else sub_hook
     c_mech_1 = summary_clauses[0] if len(summary_clauses) > 0 else c_hook_1
     c_mech_2 = summary_clauses[1] if len(summary_clauses) > 1 else (all_fact_clauses[2] if len(all_fact_clauses) > 2 else c_hook_2)
-    c_warn_1 = impact_clauses[0] if len(impact_clauses) > 0 else impact
-    c_warn_2 = impact_clauses[1] if len(impact_clauses) > 1 else (summary_clauses[-1] if summary_clauses else clean_title)
+    c_warn_1 = impact_clauses[0] if (impact_clauses and "ประเด็นร้อนที่คนไทย" not in impact_clauses[0]) else (summary_clauses[1] if len(summary_clauses) > 1 else impact)
+    c_warn_2 = impact_clauses[1] if len(impact_clauses) > 1 else (summary_clauses[-1] if summary_clauses else short_spoken_title)
     c_math_1 = caption_bullets[0] if len(caption_bullets) > 0 else f"ตัวเลขหลัก: {num_highlight1} ({c_hook_1})"
     c_math_2 = caption_bullets[1] if len(caption_bullets) > 1 else f"เทียบเกณฑ์สำคัญ: {num_highlight2}"
 
@@ -353,10 +379,11 @@ def deterministic_news_to_explainer(news_item: dict[str, Any]) -> ExplainerTopic
         c_math_1,
         "เช็กต้นทุน สภาพคล่อง และเปรียบเทียบตัวเลขจริงก่อนตัดสินใจ",
     ]
-    check_spoken = (
+    check_spoken = _cap_spoken(
         f"สรุปมุมคิดให้คุ้ม 1. {c_warn_1} "
         f"2. จับตากรอบตัวเลข {num_highlight1} ก่อนตัดสินใจทางการเงิน "
-        f"อยากคำนวณเลขของคุณเอง กดลิงก์ที่หน้าโปรไฟล์ได้เลย แล้วคอมเมนต์แลกเปลี่ยนกันครับ"
+        f"อยากคำนวณเลขของคุณเอง กดลิงก์ที่หน้าโปรไฟล์ได้เลย แล้วคอมเมนต์แลกเปลี่ยนกันครับ",
+        195,
     )
 
     beats = [
@@ -447,7 +474,6 @@ def call_gemini_json(system_prompt: str, user_prompt: str, api_key: str) -> dict
     }
 
     models = (
-        "gemini-3.8-flash",
         "gemini-2.5-flash",
         "gemini-2.0-flash",
         "gemini-3.1-pro-preview",
@@ -584,46 +610,58 @@ def build_evening_digest_explainer(
                     beats=beats,
                 )
 
-    # Deterministic 3-story digest (~2 min)
+    # Deterministic 3-story digest (concise ~60-75s total, safely within Reels limit)
     n1 = items[0]
     n2 = items[1] if len(items) > 1 else items[0]
     n3 = items[2] if len(items) > 2 else n2
-    digest_title = f"รู้ทัน 3 ข่าวร้อนวันนี้ ({today_th}): {n1['title'][:34]}"
+    t1 = _cap_spoken(n1["title"], 75)
+    t2 = _cap_spoken(n2["title"], 75)
+    t3 = _cap_spoken(n3["title"], 75)
+    digest_title = f"รู้ทัน 3 ข่าวร้อนวันนี้ ({today_th}): {t1[:34]}"
     beats = [
         ExplainerBeat(
             beat_id="hook",
             doodle_name=select_doodle_for_text(n1["title"]),
             title="สรุป 3 ข่าวร้อนวันนี้!",
-            subtitle=n1["title"][:42],
-            callouts=[f"🔥 1) {n1['title'][:48]}", f"⚡ 2) {n2['title'][:48]}"],
-            spoken_script=(
-                f"สรุป 3 ข่าวแรงที่ต้องรู้ทันวันนี้ครับ "
-                f"เรื่องแรก {n1['title']} เรื่องที่สอง {n2['title']} และเรื่องที่สาม {n3['title']} มาไล่ดูรายละเอียดสำคัญทีละเรื่องเลยครับ"
+            subtitle=t1[:42],
+            callouts=[f"🔥 1) {t1[:48]}", f"⚡ 2) {t2[:48]}"],
+            spoken_script=_cap_spoken(
+                f"สรุป 3 ข่าวแรงที่ต้องรู้ทันวันนี้ครับ เรื่องแรก {t1} เรื่องที่สอง {t2} และเรื่องที่สาม {t3}",
+                185,
             ),
         ),
         ExplainerBeat(
             beat_id="mechanism",
             doodle_name=select_doodle_for_text(n1["title"]),
-            title=n1["title"][:30],
+            title=t1[:30],
             subtitle="ประเด็นร้อนอันดับ 1 วันนี้",
-            callouts=[n1.get("summary", n1["title"])[:62], "เช็กข้อเท็จจริงและผลกระทบสำคัญ"],
-            spoken_script=f"ประเด็นแรกที่คนติดตามมากที่สุดวันนี้คือ {n1['title']} โดย {n1.get('summary', '')[:170]} ซึ่งเป็นเรื่องสำคัญที่ต้องจับตาอย่างใกล้ชิดครับ",
+            callouts=[n1.get("summary", t1)[:62], "เช็กข้อเท็จจริงและผลกระทบสำคัญ"],
+            spoken_script=_cap_spoken(
+                f"ประเด็นแรกที่คนติดตามมากที่สุดคือ {t1} โดย {n1.get('summary', '')[:130]} ครับ",
+                200,
+            ),
         ),
         ExplainerBeat(
             beat_id="warning",
             doodle_name=select_doodle_for_text(n2["title"]),
-            title=n2["title"][:30],
+            title=t2[:30],
             subtitle="ประเด็นร้อนอันดับ 2 ที่ต้องจับตา",
-            callouts=[n2.get("summary", n2["title"])[:62], "กระทบต้นทุนค่าครองชีพโดยตรง"],
-            spoken_script=f"ต่อกันที่เรื่องที่สองครับ {n2['title']} {n2.get('summary', '')[:170]} จุดนี้คนทำงานและเจ้าของกิจการต้องเผื่อค่าใช้จ่ายล่วงหน้าไว้ด้วยครับ",
+            callouts=[n2.get("summary", t2)[:62], "จับตาผลกระทบและแนวโน้มล่าสุด"],
+            spoken_script=_cap_spoken(
+                f"ต่อกันที่เรื่องที่สองครับ {t2} {n2.get('summary', '')[:130]} ซึ่งส่งผลต่อการตัดสินใจและค่าใช้จ่ายโดยตรงครับ",
+                200,
+            ),
         ),
         ExplainerBeat(
             beat_id="math",
             doodle_name=select_doodle_for_text(n3["title"]),
-            title=n3["title"][:30],
-            subtitle="ประเด็นที่ 3 และตัวเลขที่ต้องรู้",
-            callouts=[n3.get("summary", n3["title"])[:62], "เปรียบเทียบทางเลือกก่อนจ่ายจริง"],
-            spoken_script=f"และเรื่องที่สามของวันนี้ {n3['title']} {n3.get('summary', '')[:170]} เวลาเจอข่าวแบบนี้ให้ลองเช็กตัวเลขจริงก่อนตัดสินใจเสมอครับ",
+            title=t3[:30],
+            subtitle="ประเด็นที่ 3 และสิ่งที่ต้องรู้",
+            callouts=[n3.get("summary", t3)[:62], "เปรียบเทียบทางเลือกก่อนจ่ายจริง"],
+            spoken_script=_cap_spoken(
+                f"และเรื่องที่สามของวันนี้ {t3} {n3.get('summary', '')[:130]} แนะนำให้เช็กข้อมูลและตัวเลขจริงก่อนตัดสินใจเสมอครับ",
+                200,
+            ),
         ),
         ExplainerBeat(
             beat_id="checklist",
@@ -631,8 +669,8 @@ def build_evening_digest_explainer(
             title="3 ข้อรับมือข่าวร้อนวันนี้",
             subtitle="วางแผนการเงินให้คุ้มทุกวัน",
             callouts=[
-                f"1. เช็กเรื่อง {n1['title'][:32]}",
-                f"2. เผื่องบรับมือ {n2['title'][:32]}",
+                f"1. เช็กเรื่อง {t1[:32]}",
+                f"2. ติดตามประเด็น {t2[:32]}",
                 "3. เปรียบเทียบตัวเลขก่อนตัดสินใจทุกครั้ง",
             ],
             spoken_script="สรุปสั้นๆ ให้จำง่าย 3 ข้อครับ เช็กประเด็นหลัก วางแผนงบสำรอง และเทียบตัวเลขจริงก่อนจ่ายเสมอ อยากคำนวณเลขของคุณเอง กดลิงก์ที่หน้าโปรไฟล์ได้เลย แล้วคอมเมนต์คุยกันครับ",
