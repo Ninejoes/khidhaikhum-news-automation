@@ -200,62 +200,62 @@ def run_explainer_pipeline(
                 evening_digest_items = []
                 is_digest_slot = slot_kind == "evening_news"
                 if not news_item_dict or is_digest_slot:
-                logger.info("Ranking hottest & highest-SEO live news & Google Trends TH [%s]...", slot_kind)
-                try:
-                    rss_items = fetch_latest_news()
-                    fresh_rss = [c for c in rss_items if not is_duplicate_topic(c.title, posted_titles)]
-                    pool = fresh_rss or rss_items
-                    if is_digest_slot and len(pool) >= 2:
-                        picked: list = []
-                        picked_titles: list[str] = []
-                        if news_item_dict:
-                            picked.append(news_item_dict)
-                            picked_titles.append(str(news_item_dict.get("title", "")))
-                        for cand in pool:
-                            if is_duplicate_topic(cand.title, picked_titles):
-                                continue
-                            picked.append({
-                                "id": f"rss_{int(time.time())}_{len(picked)}",
-                                "title": cand.title,
-                                "summary": cand.summary,
+                    logger.info("Ranking hottest & highest-SEO live news & Google Trends TH [%s]...", slot_kind)
+                    try:
+                        rss_items = fetch_latest_news()
+                        fresh_rss = [c for c in rss_items if not is_duplicate_topic(c.title, posted_titles)]
+                        pool = fresh_rss or rss_items
+                        if is_digest_slot and len(pool) >= 2:
+                            picked: list = []
+                            picked_titles: list[str] = []
+                            if news_item_dict:
+                                picked.append(news_item_dict)
+                                picked_titles.append(str(news_item_dict.get("title", "")))
+                            for cand in pool:
+                                if is_duplicate_topic(cand.title, picked_titles):
+                                    continue
+                                picked.append({
+                                    "id": f"rss_{int(time.time())}_{len(picked)}",
+                                    "title": cand.title,
+                                    "summary": cand.summary,
+                                    "impact": "ประเด็นร้อนที่คนไทยต้องรู้ทันและเตรียมรับมือ",
+                                    "script": cand.summary,
+                                    "category": cand.category,
+                                    "image_url": str(cand.metadata.get("image_url", "")),
+                                    "article_url": cand.link,
+                                    "sources": [{"name": cand.source_name, "url": cand.link}],
+                                })
+                                picked_titles.append(cand.title)
+                                if len(picked) >= 3:
+                                    break
+                            evening_digest_items = picked
+                            if picked and not active_sources:
+                                active_sources = [s for it in picked for s in it.get("sources", [])][:4]
+                                news_source_name = picked[0]["sources"][0]["name"]
+                                news_source_url = picked[0]["sources"][0]["url"]
+                        elif not news_item_dict and pool:
+                            top_rss = pool[0]
+                            news_item_dict = {
+                                "id": f"rss_{int(time.time())}",
+                                "title": top_rss.title,
+                                "summary": top_rss.summary,
                                 "impact": "ประเด็นร้อนที่คนไทยต้องรู้ทันและเตรียมรับมือ",
-                                "script": cand.summary,
-                                "category": cand.category,
-                                "image_url": str(cand.metadata.get("image_url", "")),
-                                "article_url": cand.link,
-                                "sources": [{"name": cand.source_name, "url": cand.link}],
-                            })
-                            picked_titles.append(cand.title)
-                            if len(picked) >= 3:
-                                break
-                        evening_digest_items = picked
-                        if picked and not active_sources:
-                            active_sources = [s for it in picked for s in it.get("sources", [])][:4]
-                            news_source_name = picked[0]["sources"][0]["name"]
-                            news_source_url = picked[0]["sources"][0]["url"]
-                    elif not news_item_dict and pool:
-                        top_rss = pool[0]
-                        news_item_dict = {
-                            "id": f"rss_{int(time.time())}",
-                            "title": top_rss.title,
-                            "summary": top_rss.summary,
-                            "impact": "ประเด็นร้อนที่คนไทยต้องรู้ทันและเตรียมรับมือ",
-                            "script": top_rss.summary,
-                            "category": top_rss.category,
-                            "image_url": str(top_rss.metadata.get("image_url", "")),
-                            "article_url": top_rss.link,
-                            "sources": [{"name": top_rss.source_name, "url": top_rss.link}],
-                        }
-                        active_sources = news_item_dict["sources"]
-                        news_source_name = top_rss.source_name
-                        news_source_url = top_rss.link
-                        logger.info(
-                            "Selected hottest SEO news (score=%s): %s",
-                            top_rss.metadata.get("hot_score", "?"),
-                            top_rss.title[:55],
-                        )
-                except Exception as rss_err:
-                    logger.warning("Failed fetching live RSS news: %s", rss_err)
+                                "script": top_rss.summary,
+                                "category": top_rss.category,
+                                "image_url": str(top_rss.metadata.get("image_url", "")),
+                                "article_url": top_rss.link,
+                                "sources": [{"name": top_rss.source_name, "url": top_rss.link}],
+                            }
+                            active_sources = news_item_dict["sources"]
+                            news_source_name = top_rss.source_name
+                            news_source_url = top_rss.link
+                            logger.info(
+                                "Selected hottest SEO news (score=%s): %s",
+                                top_rss.metadata.get("hot_score", "?"),
+                                top_rss.title[:55],
+                            )
+                    except Exception as rss_err:
+                        logger.warning("Failed fetching live RSS news: %s", rss_err)
 
             # Step C: Convert 3-story breaking/evening digest, single live news, OR non-duplicate curated fallback
             if "topic" in locals() and topic is not None:
