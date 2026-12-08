@@ -36,6 +36,7 @@ from engine.caption_notifier import notify_published_caption
 from engine.meta_publisher import (
     ensure_publish_sources,
     fetch_eligible_newsroom_item,
+    post_facebook_first_comment,
     publish_photo_post_meta,
     publish_reel,
 )
@@ -63,6 +64,9 @@ def _publish_video_channels(
     try:
         post_url = publish_reel(video_path, story, photos)
         logger.info("Facebook publish result: %s", post_url)
+        fb_token = os.environ.get("FB_PAGE_TOKEN", "").strip()
+        if fb_token and str(post_url).startswith("http"):
+            post_facebook_first_comment(post_url, fb_token)
     except Exception as exc:
         fb_error = exc
 
@@ -182,10 +186,20 @@ def run_explainer_pipeline(
                 except Exception as d1_err:
                     logger.warning("Failed querying Newsroom queue: %s", d1_err)
 
-            # Step B: Query Google Trends Thailand + hot SEO Thai & world RSS feeds across ALL slots
-            evening_digest_items: list[dict] = []
-            is_digest_slot = slot_kind in ("morning_news", "midday_news", "evening_news")
-            if not news_item_dict or is_digest_slot:
+            # Step B: Varied slot routing (12:15 Case Study & 21:00 Q&A prioritize curated tools/Q&A; 19:30 is 3-story digest; 07:30 is 1 focused story)
+            curated_priority = (
+                get_curated_slot_episode(slot_kind)
+                if slot_kind in ("midday_tool", "night_qa") and not news_item_dict
+                else None
+            )
+            if curated_priority and not is_duplicate_topic(curated_priority.title, posted_titles):
+                topic = curated_priority
+                evening_digest_items = []
+                logger.info("Selected varied curated slot [%s]: %s", slot_kind, topic.title[:50])
+            else:
+                evening_digest_items = []
+                is_digest_slot = slot_kind == "evening_news"
+                if not news_item_dict or is_digest_slot:
                 logger.info("Ranking hottest & highest-SEO live news & Google Trends TH [%s]...", slot_kind)
                 try:
                     rss_items = fetch_latest_news()
@@ -244,7 +258,9 @@ def run_explainer_pipeline(
                     logger.warning("Failed fetching live RSS news: %s", rss_err)
 
             # Step C: Convert 3-story breaking/evening digest, single live news, OR non-duplicate curated fallback
-            if is_digest_slot and len(evening_digest_items) >= 2:
+            if "topic" in locals() and topic is not None:
+                pass
+            elif is_digest_slot and len(evening_digest_items) >= 2:
                 logger.info("Building 3-story hot news digest [%s] (%d hot stories)...", slot_kind, len(evening_digest_items))
                 topic = build_evening_digest_explainer(evening_digest_items, api_key=gemini_key)
             elif news_item_dict:
@@ -606,31 +622,46 @@ def run_photo_post_pipeline(
                 1,
             )
         else:
-            rss_items = fetch_latest_news()
-            fresh = [c for c in rss_items if not is_duplicate_topic(c.title, posted_titles)]
-            chosen = (fresh or rss_items)[0]
-            news_dict = {
-                "id": f"photo_{int(time.time())}",
-                "title": chosen.title,
-                "summary": chosen.summary,
-                "impact": "ประเด็นร้อนที่คนไทยต้องรู้ทันและเตรียมรับมือ",
-                "script": chosen.summary,
-                "category": chosen.category,
-                "sources": [{"name": chosen.source_name, "url": chosen.link}],
-            }
-            topic = convert_news_to_explainer_topic(news_dict, api_key=gemini_key)
-            source_name = chosen.source_name
-            curated = download_article_photo(
-                chosen.link,
-                str(chosen.metadata.get("image_url", "")),
-                work_dir,
-                1,
-                source_name=chosen.source_name,
-            ) or search_wikimedia_photo(
-                _pick_photo_query_for_text(f"{topic.title} {topic.category} {topic.summary}"),
-                work_dir,
-                1,
+            slot_kind = get_scheduled_slot_kind()
+            curated_photo_topic = (
+                get_curated_slot_episode(slot_kind)
+                if slot_kind in ("morning_vs", "afternoon_alert")
+                else None
             )
+            if curated_photo_topic and not is_duplicate_topic(curated_photo_topic.title, posted_titles):
+                topic = curated_photo_topic
+                source_name = "คิดให้คุ้ม"
+                curated = search_wikimedia_photo(
+                    _pick_photo_query_for_text(f"{topic.title} {topic.category} {topic.summary}"),
+                    work_dir,
+                    1,
+                )
+            else:
+                rss_items = fetch_latest_news()
+                fresh = [c for c in rss_items if not is_duplicate_topic(c.title, posted_titles)]
+                chosen = (fresh or rss_items)[0]
+                news_dict = {
+                    "id": f"photo_{int(time.time())}",
+                    "title": chosen.title,
+                    "summary": chosen.summary,
+                    "impact": "ประเด็นร้อนที่คนไทยต้องรู้ทันและเตรียมรับมือ",
+                    "script": chosen.summary,
+                    "category": chosen.category,
+                    "sources": [{"name": chosen.source_name, "url": chosen.link}],
+                }
+                topic = convert_news_to_explainer_topic(news_dict, api_key=gemini_key)
+                source_name = chosen.source_name
+                curated = download_article_photo(
+                    chosen.link,
+                    str(chosen.metadata.get("image_url", "")),
+                    work_dir,
+                    1,
+                    source_name=chosen.source_name,
+                ) or search_wikimedia_photo(
+                    _pick_photo_query_for_text(f"{topic.title} {topic.category} {topic.summary}"),
+                    work_dir,
+                    1,
+                )
         bullets = [c for b in topic.beats[1:4] for c in (b.callouts or [b.subtitle]) if c][:3]
         if not bullets:
             bullets = [topic.summary[:95]]
@@ -649,12 +680,12 @@ def run_photo_post_pipeline(
         bullet_lines = "\n".join(f"• {b}" for b in bullets)
         from engine.explainer_script_generator import _infer_seo_hashtags
 
-        tags_str = " ".join(_infer_seo_hashtags(topic.title, topic.summary)[:6])
+        tags_str = " ".join(_infer_seo_hashtags(topic.title, topic.summary)[:5])
         caption_parts = [
             f"🚨【{topic.title.strip()}】",
             topic.summary.strip(),
             f"📌 สรุปประเด็นสำคัญ:\n{bullet_lines}",
-            f"💬 อ่านแล้วคิดเห็นยังไง คอมเมนต์คุยกันได้เลยครับ\n📰 ที่มา: {source_name}",
+            f"🔗 อยากคำนวณตัวเลขของคุณเอง กดลิงก์เว็บในคอมเมนต์แรกได้เลยครับ 👇\n💬 คอมเมนต์แลกเปลี่ยนกันได้นะครับ | ที่มา: {source_name}",
             tags_str,
         ]
         if curated:
@@ -668,6 +699,8 @@ def run_photo_post_pipeline(
             if not page_id or not page_token:
                 raise RuntimeError("FB_PAGE_ID and FB_PAGE_TOKEN are required for photo-post publish.")
             post_url = publish_photo_post_meta(final_output, caption, page_id, page_token)
+            if str(post_url).startswith("http"):
+                post_facebook_first_comment(post_url, page_token)
             try:
                 photo_story = ProcessedStory(
                     title=topic.title,

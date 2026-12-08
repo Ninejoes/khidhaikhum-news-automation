@@ -211,19 +211,19 @@ def _infer_seo_hashtags(title: str, summary: str) -> list[str]:
             for t in tlist:
                 if t not in tags:
                     tags.append(t)
-        if len(tags) >= 7:
+        if len(tags) >= 5:
             break
 
-    for base in ("#วางแผนการเงิน", "#ความรู้การเงิน", "#ข่าวเศรษฐกิจวันนี้", "#เห็นตัวเลขจริงก่อนตัดสินใจ"):
-        if base not in tags and len(tags) < 8:
+    for base in ("#วางแผนการเงิน", "#ความรู้การเงิน", "#ข่าวเศรษฐกิจวันนี้", "#การเงิน"):
+        if base not in tags and len(tags) < 5:
             tags.append(base)
-    return tags
+    return tags[:5]
 
 
 def build_seo_caption(title: str, summary: str, math_points: list[str], hashtags: list[str] | None = None) -> str:
-    """Builds a high-converting Facebook Reels SEO caption."""
+    """Builds a high-converting Facebook Reels SEO caption (link placed in 1st comment, max 5 hashtags)."""
     tags = hashtags or _infer_seo_hashtags(title, summary)
-    tag_str = " ".join(tags[:8])
+    tag_str = " ".join(tags[:5])
 
     points_str = "\n".join(f"• {p}" for p in math_points if p)
     if not points_str:
@@ -236,7 +236,7 @@ def build_seo_caption(title: str, summary: str, math_points: list[str], hashtags
         f"{summary.strip()}\n\n"
         f"🔍 ตัวเลขจริงที่ต้องรู้:\n"
         f"{points_str}\n\n"
-        f"🔗 อยากคำนวณเลขของคุณเอง กดลิงก์ที่หน้าโปรไฟล์ได้เลย! (คิดให้คุ้ม.online)\n"
+        f"🔗 อยากคำนวณเลขของคุณเอง กดลิงก์เว็บในคอมเมนต์แรกได้เลยครับ 👇\n"
         f"💬 กดติดตามเพจไว้ แล้วคอมเมนต์คุยกันด้านล่างได้เลยครับ\n\n"
         f"{tag_str}"
     )

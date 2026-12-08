@@ -43,9 +43,9 @@ def _make_topic(
         f"{summary}\n\n"
         f"🔍 ตัวเลขจริงที่ต้องรู้:\n"
         f"{bullet_lines}\n\n"
-        f"🔗 อยากคำนวณเลขของคุณเอง กดลิงก์ที่หน้าโปรไฟล์ได้เลย! (คิดให้คุ้ม.online)\n"
+        f"🔗 อยากคำนวณเลขของคุณเอง กดลิงก์เว็บในคอมเมนต์แรกได้เลยครับ 👇\n"
         f"💬 กดติดตามเพจไว้ แล้วคอมเมนต์คำถามที่อยากให้คำนวณต่อได้เลยครับ\n\n"
-        f"{' '.join(hashtags)}"
+        f"{' '.join(hashtags[:5])}"
     )
     return ExplainerTopic(
         title=title,
@@ -446,23 +446,121 @@ def get_night_qa_topics() -> list[ExplainerTopic]:
     ]
 
 
+def get_morning_vs_topics() -> list[ExplainerTopic]:
+    """10:00 น. — เทียบช้อยส์สุดคุ้ม A vs B สำหรับ Photo Post."""
+    return [
+        _make_topic(
+            title="ผ่อน 0% 10 เดือน vs จ่ายสดลด 5% แบบไหนคุ้มกว่ากัน?",
+            category="เทียบช้อยส์ A vs B",
+            summary="ของราคา 30,000 บาท เลือกรูดผ่อน 0% หรือจ่ายสดรับส่วนลด 5% เก็บเงินไว้กินดอกเบี้ยแบบไหนเหลือเงินเยอะกว่า?",
+            hook_line="ถ้ามีเงินสดอยู่ในมือ จ่ายสดลด 5% ชนะผ่อน 0% แทบทุกกรณี!",
+            bullets=[
+                "จ่ายสดลด 5% จาก 30,000 บ. = ประหยัดทันที 1,500 บาท",
+                "ผ่อน 0% เอาเงิน 30,000 บ. ไปฝากออมทรัพย์ 1.5%/ปี 10 เดือน ได้ดอกเบี้ยแค่ ~210 บาท",
+                "ยกเว้น: ถ้าขาดสภาพคล่องหรือมีเงินสำรองไม่ถึง 6 เดือน ให้เลือกผ่อน 0% เพื่อเก็บเงินสดไว้",
+            ],
+            hashtags=["#คิดให้คุ้ม", "#ผ่อน0เปอร์เซ็นต์", "#จ่ายสด", "#วางแผนการเงิน", "#เปรียบเทียบ"],
+            beats_spec=[
+                {"id": "hook", "doodle": "calculator", "title": "ผ่อน 0% vs จ่ายสดลด 5%", "subtitle": "ตัวเลขจริงใครคุ้มกว่า", "callouts": ["จ่ายสดลด 5% ประหยัดทันที 1,500 บ.", "ผ่อน 0% ได้ดอกเบี้ยเงินฝาก ~210 บ."], "spoken": ""},
+                {"id": "mechanism", "doodle": "money_bag", "title": "เทียบส่วนต่างเงินสด", "subtitle": "1,500 บ. vs 210 บ.", "callouts": ["จ่ายสดลด 5% ได้ผลตอบแทนชัวร์ 100%", "ผ่อน 0% เสียโอกาสได้ส่วนลดทันที"], "spoken": ""},
+                {"id": "warning", "doodle": "warning", "title": "ข้อยกเว้นเรื่องสภาพคล่อง", "subtitle": "อย่าจ่ายสดจนเงินฉุกเฉินหมด", "callouts": ["หากเงินสำรองน้อยกว่า 6 เดือน ควรผ่อน 0%", "ระวังรูดหลายใบจนยอดรวมเกินกำลัง"], "spoken": ""},
+                {"id": "math", "doodle": "chart", "title": "สรุปผลต่างสุทธิ", "subtitle": "จ่ายสดคุ้มกว่า +1,290 บ.", "callouts": ["ยอด 30,000 บ. ประหยัดส่วนต่าง ~1,290 บ."], "spoken": ""},
+                {"id": "checklist", "doodle": "checklist", "title": "เช็กก่อนรูด", "subtitle": "คุ้มและปลอดภัย", "callouts": ["เช็กส่วนลดเงินสดก่อนทุกครั้ง", "ดูเงินสำรองฉุกเฉิน", "ไม่ค้างจ่าย"], "spoken": ""},
+            ],
+        ),
+        _make_topic(
+            title="รถ EV vs รถน้ำมัน ใช้วันละ 40 กม. กี่ปีถึงจะคืนทุน?",
+            category="เทียบช้อยส์ A vs B",
+            summary="เทียบค่าไฟชาร์จบ้านกับค่าน้ำมัน ค่าประกัน และค่าบำรุงรักษาตลอด 5 ปี ตัวเลขจริงต่างกันกี่แสน?",
+            hook_line="ขับวันละ 40 กม. รถ EV ประหยัดค่าน้ำมันได้ปีละ ~35,000 บาท!",
+            bullets=[
+                "รถน้ำมัน กม.ละ ~2.8 บาท = เดือนละ ~3,360 บ. (5 ปี ≈ 201,600 บาท)",
+                "รถ EV ชาร์จบ้าน กม.ละ ~0.7 บาท = เดือนละ ~840 บ. (5 ปี ≈ 50,400 บาท)",
+                "หักค่าประกันชั้น 1 ที่แพงกว่าปีละ ~8,000 บ. ยังประหยัดสุทธิ ~1.1 แสนใน 5 ปี",
+            ],
+            hashtags=["#คิดให้คุ้ม", "#รถEV", "#รถน้ำมัน", "#ค่าครองชีพ", "#วางแผนการเงิน"],
+            beats_spec=[
+                {"id": "hook", "doodle": "chart", "title": "EV vs น้ำมัน", "subtitle": "ขับวันละ 40 กม.", "callouts": ["EV ประหยัดพลังงาน ~150,000 บ.ใน 5 ปี", "หักค่าประกันแล้วยังเหลือ ~1.1 แสน"], "spoken": ""},
+                {"id": "mechanism", "doodle": "calculator", "title": "ค่าน้ำมัน vs ค่าไฟ", "subtitle": "2.8 บ./กม. vs 0.7 บ./กม.", "callouts": ["น้ำมันเดือนละ ~3,360 บ.", "EV ชาร์จบ้านเดือนละ ~840 บ."], "spoken": ""},
+                {"id": "warning", "doodle": "warning", "title": "ค่าประกันและจุดชาร์จ", "subtitle": "อย่าลืมบวกค่าประกัน EV", "callouts": ["ประกัน EV สูงกว่า ~8,000 บ./ปี", "ควรมีที่ชาร์จที่บ้าน"], "spoken": ""},
+                {"id": "math", "doodle": "money_bag", "title": "สรุป 5 ปี", "subtitle": "คุ้มสำหรับคนขับเยอะ", "callouts": ["ยิ่งขับเกินวันละ 40 กม. ยิ่งคืนทุนไว"], "spoken": ""},
+                {"id": "checklist", "doodle": "checklist", "title": "เช็กก่อนซื้อ", "subtitle": "3 ข้อต้องดู", "callouts": ["ติด Wallbox ได้ไหม", "เช็กเบี้ยประกัน", "เทียบระยะทางต่อวัน"], "spoken": ""},
+            ],
+        ),
+    ]
+
+
+def get_afternoon_alert_topics() -> list[ExplainerTopic]:
+    """15:30 น. — เตือนภัยการเงิน กฎหมายใกล้ตัว และภาษี สำหรับ Photo Post."""
+    return [
+        _make_topic(
+            title="เช็กลิสต์ 5 จุดมิจฉาชีพหลอกดูดเงินล่าสุด ห้ามกดลิงก์เด็ดขาด!",
+            category="เตือนภัยการเงิน",
+            summary="อัปเดตกลลวงยอดฮิตที่หลอกให้โอนหรือติดตั้งแอปดูดเงิน พร้อมวิธีตั้งค่ามือถือป้องกันบัญชีธนาคาร",
+            hook_line="มุกแอบอ้างเจ้าหน้าที่-พัสดุ-คืนเงินค่าไฟ ระบาดหนัก อย่าสแกนหน้าหรือกดลิงก์!",
+            bullets=[
+                "ไม่มีหน่วยงานรัฐหรือธนาคารส่ง SMS แนบลิงก์ให้กรอกข้อมูลหรือโหลดแอป (.apk)",
+                "ตั้งวงเงินโอนต่อวันในแอปธนาคารให้พอดีใช้ (เช่น ไม่เกิน 50,000 บ.) ลดความเสียหาย",
+                "หากเผลอโอนหรือโหลดแอปแปลก รีบโทร 1441 (ศูนย์ AOC) อายัดบัญชีทันทีภายใน 1 ชม.",
+            ],
+            hashtags=["#คิดให้คุ้ม", "#เตือนภัยมิจฉาชีพ", "#ดูดเงิน", "#ความปลอดภัยไซเบอร์", "#การเงิน"],
+            beats_spec=[
+                {"id": "hook", "doodle": "warning", "title": "ระวัง! มุกดูดเงินล่าสุด", "subtitle": "ห้ามกดลิงก์จาก SMS", "callouts": ["หน่วยงานรัฐไม่ส่งลิงก์ผ่าน SMS", "โทร 1441 อายัดบัญชีทันทีหากพลาด"], "spoken": ""},
+                {"id": "mechanism", "doodle": "bank", "title": "วิธีป้องกันบัญชี", "subtitle": "จำกัดวงเงินโอนรายวัน", "callouts": ["แยกบัญชีเงินเก็บออกจากบัญชีใช้จ่าย", "ปิดสิทธิ์ติดตั้งแอปนอก Store"], "spoken": ""},
+                {"id": "warning", "doodle": "warning", "title": "สัญญาณอันตราย", "subtitle": "เร่งให้โอน-ขู่ฟ้อง", "callouts": ["ห้ามแอดไลน์คุยกับคนอ้างเป็นตำรวจ", "ห้ามบอกรหัส OTP"], "spoken": ""},
+                {"id": "math", "doodle": "calculator", "title": "เบอร์ฉุกเฉิน", "subtitle": "สายด่วน 1441", "callouts": ["ติดต่อได้ 24 ชม."], "spoken": ""},
+                {"id": "checklist", "doodle": "checklist", "title": "3 ข้อต้องทำทันที", "subtitle": "ปกป้องเงินในบัญชี", "callouts": ["ลดวงเงินโอน", "แยกบัญชี", "ไม่กดลิงก์"], "spoken": ""},
+            ],
+        ),
+        _make_topic(
+            title="5 รายการลดหย่อนภาษีมนุษย์เงินเดือน ห้ามลืมเก็บหลักฐานก่อนสิ้นปี!",
+            category="ภาษี & สิทธิประโยชน์",
+            summary="สรุปรายการลดหย่อนภาษีพื้นฐานและกองทุนที่ช่วยประหยัดภาษีได้จริงตั้งแต่หลักพันถึงหลักหมื่นบาท",
+            hook_line="วางแผนลดหย่อนถูกจุด ช่วยประหยัดภาษีได้ 5,000–30,000+ บาทต่อปี!",
+            bullets=[
+                "ลดหย่อนส่วนตัว 60,000 บ. + ประกันสังคมสูงสุด 9,000 บ. + ดอกเบี้ยบ้านสูงสุด 100,000 บ.",
+                "ประกันชีวิต/สุขภาพตัวเอง (รวมไม่เกิน 100,000 บ.) + กองทุน Thai ESG / RMF ตามฐานภาษี",
+                "เก็บใบกำกับภาษีอิเล็กทรอนิกส์ (e-Tax Invoice) ตามมาตรการรัฐให้ครบทุกใบ",
+            ],
+            hashtags=["#คิดให้คุ้ม", "#ลดหย่อนภาษี", "#ภาษีเงินได้", "#มนุษย์เงินเดือน", "#วางแผนการเงิน"],
+            beats_spec=[
+                {"id": "hook", "doodle": "calculator", "title": "5 ลดหย่อนภาษีห้ามลืม", "subtitle": "ประหยัดภาษีหลักหมื่น", "callouts": ["ส่วนตัว + ประกันสังคม + ดอกเบี้ยบ้าน", "Thai ESG / RMF / ประกันสุขภาพ"], "spoken": ""},
+                {"id": "mechanism", "doodle": "bank", "title": "เช็กฐานภาษีตัวเอง", "subtitle": "ฐาน 15% ขึ้นไปยิ่งคุ้ม", "callouts": ["ยิ่งฐานภาษีสูง ยิ่งประหยัดเยอะ", "เช็กสิทธิ์ลดหย่อนที่เหลือ"], "spoken": ""},
+                {"id": "warning", "doodle": "warning", "title": "ระวังเงื่อนไขถือครอง", "subtitle": "อย่าซื้อเกินเพดาน", "callouts": ["RMF/Thai ESG มีเงื่อนไขปีถือครอง", "เก็บเอกสารไว้ 5 ปี"], "spoken": ""},
+                {"id": "math", "doodle": "money_bag", "title": "ตัวอย่างประหยัดภาษี", "subtitle": "ฐาน 15% ลดหย่อน 1 แสน", "callouts": ["คืนภาษีทันที 15,000 บาท"], "spoken": ""},
+                {"id": "checklist", "doodle": "checklist", "title": "เช็กก่อนยื่น", "subtitle": "3 ขั้นตอน", "callouts": ["รวมรายได้ทั้งปี", "เช็กเพดาน", "เก็บ e-Tax"], "spoken": ""},
+            ],
+        ),
+    ]
+
+
 def get_scheduled_slot_kind(now_bkk: datetime | None = None) -> str:
-    """Return slot type aligned with 07:30, 12:15, 19:30, 21:00 Asia/Bangkok."""
+    """Return varied slot theme aligned with 07:30, 10:00, 12:15, 15:30, 19:30, 21:00 Asia/Bangkok."""
     dt = now_bkk or datetime.now(ZoneInfo("Asia/Bangkok"))
-    h = dt.hour
-    if 5 <= h < 11:
-        return "morning_news"  # 07:30 น. ข่าวร้อน/ไวรัลเช้า
-    if 11 <= h < 16:
-        return "midday_news"   # 12:15 น. ข่าวเด็ดร้อนแรง & รู้ทันข่าวรอบโลก
-    if 16 <= h < 20:
-        return "evening_news"  # 19:30 น. คลิปยาวสรุปข่าวเด่นทั้งวัน
-    return "night_qa"          # 21:00 น. ข่าวร้อนค่ำ / ถามตอบ (Q&A)
+    mins = dt.hour * 60 + dt.minute
+    if 5 * 60 <= mins < 9 * 60 + 30:
+        return "morning_news"      # 07:30 น. ข่าวเช้า 1 ประเด็นใหญ่กระทบกระเป๋า
+    if 9 * 60 + 30 <= mins < 11 * 60 + 30:
+        return "morning_vs"        # 10:00 น. Photo Post เทียบช้อยส์ A vs B
+    if 11 * 60 + 30 <= mins < 14 * 60 + 30:
+        return "midday_tool"       # 12:15 น. Reel เคสตัวเลขจริง + เครื่องมือเว็บ
+    if 14 * 60 + 30 <= mins < 18 * 60:
+        return "afternoon_alert"   # 15:30 น. Photo Post เตือนภัย / กฎหมาย / ภาษี
+    if 18 * 60 <= mins < 20 * 60 + 15:
+        return "evening_news"      # 19:30 น. Reel สรุป 3 ข่าวเด่นรอบวัน (รอบเดียว)
+    return "night_qa"              # 21:00 น. Reel Q&A การเงิน
 
 
 def get_curated_slot_episode(slot_kind: str, now_bkk: datetime | None = None) -> ExplainerTopic | None:
-    """Return daily rotating curated episode as fallback when live news is unavailable."""
+    """Return daily rotating curated episode matched to slot theme."""
     dt = now_bkk or datetime.now(ZoneInfo("Asia/Bangkok"))
     day_idx = dt.date().toordinal()
+    if slot_kind == "morning_vs":
+        pool = get_morning_vs_topics()
+        return pool[day_idx % len(pool)]
+    if slot_kind == "afternoon_alert":
+        pool = get_afternoon_alert_topics()
+        return pool[day_idx % len(pool)]
     if slot_kind in ("midday_tool", "midday_news"):
         pool = get_midday_tool_topics()
         return pool[day_idx % len(pool)]

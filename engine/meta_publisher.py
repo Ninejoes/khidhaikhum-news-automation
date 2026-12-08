@@ -199,6 +199,34 @@ def publish_direct_meta(
     return reel_url
 
 
+def post_facebook_first_comment(
+    post_url_or_id: str,
+    access_token: str,
+    message: str = "🔗 อยากคำนวณตัวเลขของคุณเอง ลองใช้เครื่องมือฟรีได้ที่เว็บคิดให้คุ้มเลยครับ: https://xn--42ca1cxc6bwc5a4frcc.online/",
+) -> str:
+    """Posts the website link as the first comment under a Facebook post/Reel to preserve caption reach."""
+    if not (post_url_or_id and access_token):
+        return "skipped"
+    raw = post_url_or_id.strip().rstrip("/")
+    post_id = raw.split("/")[-1].split("?")[0].strip()
+    if not post_id or post_id in ("published", "dry_run_no_publish", "error", "www.facebook.com"):
+        return "skipped"
+    try:
+        resp = requests.post(
+            f"https://graph.facebook.com/{GRAPH_VERSION}/{post_id}/comments",
+            data={"message": message, "access_token": access_token},
+            timeout=20,
+        )
+        if resp.ok:
+            cid = resp.json().get("id", "")
+            logger.info("Posted first comment with website link on %s (comment_id=%s)", post_id, cid)
+            return str(cid or "commented")
+        logger.warning("First comment on %s returned HTTP %s: %s", post_id, resp.status_code, resp.text[:200])
+    except Exception as exc:
+        logger.warning("First comment on %s failed: %s", post_id, exc)
+    return "error"
+
+
 def publish_photo_post_meta(
     image_path: Path,
     caption: str,
