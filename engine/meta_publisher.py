@@ -146,54 +146,79 @@ def publish_direct_meta(
     logger.info("Publishing Reel directly to Facebook Page %s...", page_id)
     caption = format_post_caption(story, photos)
 
-    # 1. Initialize upload session
+    # 1-3. Retryable Reel upload (fresh START -> binary upload -> FINISH)
     start_url = f"https://graph.facebook.com/{GRAPH_VERSION}/{page_id}/video_reels"
-    start_resp = requests.post(
-        start_url,
-        data={"upload_phase": "START", "access_token": access_token},
-        timeout=30,
-    )
-    if not start_resp.ok:
-        raise RuntimeError(f"Meta Graph START phase failed ({start_resp.status_code}): {start_resp.text}")
-
-    start_data = start_resp.json()
-    video_id = start_data.get("video_id")
-    upload_url = start_data.get("upload_url")
-    if not video_id or not upload_url:
-        raise RuntimeError(f"Meta Graph did not return video_id or upload_url: {start_data}")
-
-    # 2. Upload video bytes
     video_bytes = video_path.read_bytes()
-    upload_headers = {
-        "Authorization": f"OAuth {access_token}",
-        "offset": "0",
-        "file_size": str(len(video_bytes)),
-        "Content-Type": "application/octet-stream",
-    }
-    upload_resp = requests.post(upload_url, headers=upload_headers, data=video_bytes, timeout=300)
-    if not upload_resp.ok:
-        raise RuntimeError(f"Meta Graph video upload phase failed ({upload_resp.status_code}): {upload_resp.text}")
+    post_id = video_id = None
+    last_err: Exception | None = None
+    for attempt in range(1, 4):
+        try:
+            start_resp = requests.post(
+                start_url,
+                data={"upload_phase": "START", "access_token": access_token},
+                timeout=30,
+            )
+            if not start_resp.ok:
+                raise RuntimeError(f"Meta Graph START phase failed ({start_resp.status_code}): {start_resp.text}")
 
-    # 3. Finish and publish Reel
-    finish_data = {
-        "upload_phase": "FINISH",
-        "video_id": video_id,
-        "video_state": "PUBLISHED",
-        "title": _meta_safe_title(story.title),
-        "description": caption,
-        "is_ai_generated": "true",
-        "access_token": access_token,
-    }
-    finish_resp = requests.post(start_url, data=finish_data, timeout=30)
-    if not finish_resp.ok and "1363143" in finish_resp.text:
-        logger.warning("Meta FINISH rejected title length (1363143); retrying without title...")
-        finish_data.pop("title", None)
-        finish_resp = requests.post(start_url, data=finish_data, timeout=30)
-    if not finish_resp.ok:
-        raise RuntimeError(f"Meta Graph FINISH phase failed ({finish_resp.status_code}): {finish_resp.text}")
+            start_data = start_resp.json()
+            video_id = start_data.get("video_id")
+            upload_url = start_data.get("upload_url")
+            if not video_id or not upload_url:
+                raise RuntimeError(f"Meta Graph did not return video_id or upload_url: {start_data}")
 
-    finish_res = finish_resp.json()
-    post_id = finish_res.get("post_id") or finish_res.get("video_id") or video_id
+            upload_headers = {
+                "Authorization": f"OAuth {access_token}",
+                "offset": "0",
+                "file_size": str(len(video_bytes)),
+                "Content-Type": "application/octet-stream",
+            }
+            upload_resp = requests.post(upload_url, headers=upload_headers, data=video_bytes, timeout=300)
+            if not upload_resp.ok:
+                raise RuntimeError(f"Meta Graph video upload phase failed ({upload_resp.status_code}): {upload_resp.text}")
+
+            finish_data = {
+                "upload_phase": "FINISH",
+                "video_id": video_id,
+                "video_state": "PUBLISHED",
+                "title": _meta_safe_title(story.title),
+                "description": caption,
+                "is_ai_generated": "true",
+                "access_token": access_token,
+            }
+            finish_resp = requests.post(start_url, data=finish_data, timeout=30)
+            if not finish_resp.ok and "1363143" in finish_resp.text:
+                logger.warning("Meta FINISH rejected title length (1363143); retrying without title...")
+                finish_data.pop("title", None)
+                finish_resp = requests.post(start_url, data=finish_data, timeout=30)
+            if not finish_resp.ok:
+                raise RuntimeError(f"Meta Graph FINISH phase failed ({finish_resp.status_code}): {finish_resp.text}")
+
+            finish_res = finish_resp.json()
+            post_id = finish_res.get("post_id") or finish_res.get("video_id") or video_id
+            last_err = None
+            break
+        except Exception as exc:
+            last_err = exc
+            if "190" in str(exc) or attempt >= 3:
+                break
+            wait_s = 12 * attempt
+            logger.warning("Meta Reel attempt %d/3 failed (%s); retrying in %ds...", attempt, exc, wait_s)
+            time.sleep(wait_s)
+
+    if last_err is not None:
+        logger.warning("Meta Reel failed after 3 attempts (%s); falling back to /{page_id}/videos...", last_err)
+        with video_path.open("rb") as fh:
+            vr = requests.post(
+                f"https://graph.facebook.com/{GRAPH_VERSION}/{page_id}/videos",
+                data={"description": caption, "title": _meta_safe_title(story.title), "published": "true", "access_token": access_token},
+                files={"source": (video_path.name, fh, "video/mp4")},
+                timeout=300,
+            )
+        if not vr.ok:
+            raise last_err
+        post_id = vr.json().get("id")
+
     reel_url = f"https://www.facebook.com/{post_id}"
     logger.info("Facebook accepted the Reel: %s", reel_url)
     return reel_url
