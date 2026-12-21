@@ -50,6 +50,71 @@ HIGHLIGHT_GREEN = "#B8E0B4"
 HIGHLIGHT_ORANGE = "#F28B50"
 ACCENT_RED = "#D94F3D"
 
+KHIDHAIKHUM_SLOT_THEMES: dict[str, dict[str, str]] = {
+    "07:30": {  # สรุปข่าวเช้าการเงิน — Amber Sunrise
+        "paper": "#FBF4E4",
+        "paper_edge": "rgba(242,216,162,0.58)",
+        "dot": "rgba(180,83,9,0.20)",
+        "ribbon": "#B45309",
+        "accent": "#D97706",
+        "hl": "#FDE047",
+        "cover_bg": "linear-gradient(165deg, #FFF8E7 0%, #FDE68A 100%)",
+        "border": "#78350F",
+        "label": "ข่าวเช้าการเงิน",
+    },
+    "12:15": {  # เครื่องมือเว็บ คิดให้คุ้ม.online — Mint Ledger & Teal
+        "paper": "#EEF7F4",
+        "paper_edge": "rgba(176,226,214,0.56)",
+        "dot": "rgba(15,118,110,0.20)",
+        "ribbon": "#0F766E",
+        "accent": "#0D9488",
+        "hl": "#99F6E4",
+        "cover_bg": "linear-gradient(165deg, #ECFEFF 0%, #A7F3D0 100%)",
+        "border": "#115E59",
+        "label": "ตัวเลขจริง & เครื่องมือฟรี",
+    },
+    "19:30": {  # วิเคราะห์ข่าวเศรษฐกิจค่ำ — Slate Cream & Navy
+        "paper": "#F1F5F9",
+        "paper_edge": "rgba(191,210,235,0.58)",
+        "dot": "rgba(30,58,138,0.20)",
+        "ribbon": "#1E3A8A",
+        "accent": "#2563EB",
+        "hl": "#BFDBFE",
+        "cover_bg": "linear-gradient(165deg, #EFF6FF 0%, #BFDBFE 100%)",
+        "border": "#1E3A8A",
+        "label": "เจาะลึกเศรษฐกิจค่ำ",
+    },
+    "21:00": {  # ถาม-ตอบการเงินก่อนนอน — Lavender Dusk & Plum
+        "paper": "#F5F1FA",
+        "paper_edge": "rgba(212,196,242,0.58)",
+        "dot": "rgba(109,40,217,0.18)",
+        "ribbon": "#6D28D9",
+        "accent": "#7C3AED",
+        "hl": "#DDD6FE",
+        "cover_bg": "linear-gradient(165deg, #F5F3FF 0%, #DDD6FE 100%)",
+        "border": "#4C1D95",
+        "label": "Q&A การเงินก่อนนอน",
+    },
+}
+
+
+def resolve_khidhaikhum_slot_theme(slot_time: str | None = None) -> dict[str, str]:
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+
+    st = (slot_time or os.environ.get("KHIDHAIKHUM_SLOT_TIME", "")).strip()
+    if st in KHIDHAIKHUM_SLOT_THEMES:
+        return KHIDHAIKHUM_SLOT_THEMES[st]
+    now = datetime.now(ZoneInfo("Asia/Bangkok"))
+    mins = now.hour * 60 + now.minute
+    if mins < 10 * 60 + 30:
+        return KHIDHAIKHUM_SLOT_THEMES["07:30"]
+    if mins < 16 * 60 + 30:
+        return KHIDHAIKHUM_SLOT_THEMES["12:15"]
+    if mins < 20 * 60 + 15:
+        return KHIDHAIKHUM_SLOT_THEMES["19:30"]
+    return KHIDHAIKHUM_SLOT_THEMES["21:00"]
+
 
 @dataclass
 class ExplainerBeat:
@@ -843,6 +908,7 @@ def _build_html_document(
 ) -> str:
     font_css = _load_font_css()
     mascots = _load_mascot_data_uris()
+    slot_theme = resolve_khidhaikhum_slot_theme()
     cover_html = _build_cover_overlay_html(topic, mascots)
 
     pages_html: list[str] = []
@@ -869,20 +935,20 @@ def _build_html_document(
 * {{ box-sizing: border-box; margin: 0; padding: 0; }}
 html, body {{
   width: {WIDTH}px; height: {HEIGHT}px; overflow: hidden;
-  background: {PAPER_BG}; font-family: 'SubMedium', 'Kanit', sans-serif; color: #2A211B;
+  background: {slot_theme['paper']}; font-family: 'SubMedium', 'Kanit', sans-serif; color: #2A211B;
 }}
 .stage {{
   position: relative; width: {WIDTH}px; height: {HEIGHT}px;
-  background: radial-gradient(circle at 50% 42%, rgba(255,252,245,0.55) 0%, rgba(232,221,200,0.55) 100%), {PAPER_BG};
+  background: radial-gradient(circle at 50% 42%, rgba(255,252,245,0.58) 0%, {slot_theme['paper_edge']} 100%), {slot_theme['paper']};
 }}
 .paper-texture {{
-  position: absolute; inset: 0; pointer-events: none; opacity: 0.28;
-  background-image: radial-gradient(rgba(90,72,54,0.18) 1px, transparent 1px);
+  position: absolute; inset: 0; pointer-events: none; opacity: 0.30;
+  background-image: radial-gradient({slot_theme['dot']} 1.2px, transparent 1.2px);
   background-size: 28px 28px;
 }}
 .brand-watermark {{
   position: absolute; top: 68px; left: 0; right: 0; text-align: center;
-  font-family: 'HandBold', 'Mali', sans-serif; font-size: 26px; color: rgba(42,33,27,0.44);
+  font-family: 'HandBold', 'Mali', sans-serif; font-size: 26px; color: {slot_theme['ribbon']}; opacity: 0.72;
 }}
 .canvas-page {{ position: absolute; inset: 0; display: none; }}
 .el-node {{ position: absolute; opacity: 0; }}
@@ -897,19 +963,19 @@ html, body {{
 }}
 .hl-fg {{ position: relative; z-index: 1; }}
 .el-stamp {{
-  padding: 8px 20px; border: 5px solid #D94F3D; border-radius: 14px;
+  padding: 8px 20px; border: 5px solid {slot_theme['accent']}; border-radius: 14px;
   font-family: 'HandBold', sans-serif; font-size: 30px; letter-spacing: 0.5px;
   background: rgba(255,250,240,0.88); box-shadow: 3px 4px 0 rgba(42,33,27,0.12);
 }}
 .el-stat-box, .el-bullet-card, .el-checklist, .el-follow-banner {{ left: 72px; right: 92px; }}
 .follow-card {{
-  background: #FFF8E6; border: 3.5px solid #2A211B; border-radius: 22px;
+  background: #FFFDF8; border: 3.5px solid {slot_theme['border']}; border-radius: 22px;
   padding: 18px 26px; box-shadow: 6px 8px 0 rgba(42,33,27,0.15);
   display: flex; flex-direction: column; gap: 10px; align-items: center;
 }}
 .follow-top {{ display: flex; align-items: center; gap: 16px; flex-wrap: wrap; justify-content: center; }}
 .follow-btn {{
-  background: #D94F3D; color: #FFFFFF; font-family: 'SubBold', sans-serif;
+  background: {slot_theme['ribbon']}; color: #FFFFFF; font-family: 'SubBold', sans-serif;
   font-size: 30px; padding: 8px 22px; border-radius: 999px; border: 3px solid #2A211B;
   box-shadow: 3px 4px 0 rgba(42,33,27,0.18);
 }}

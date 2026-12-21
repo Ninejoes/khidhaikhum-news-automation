@@ -36,7 +36,37 @@ def render_news_photo_card(
     output_path.parent.mkdir(parents=True, exist_ok=True)
     font_css = _load_font_css()
     photo_uri = _image_to_data_uri(photo_path)
-    today_th = datetime.now(ZoneInfo("Asia/Bangkok")).strftime("%d/%m/%Y")
+    now_bkk = datetime.now(ZoneInfo("Asia/Bangkok"))
+    today_th = now_bkk.strftime("%d/%m/%Y")
+    # Distinct editorial palette per Photo Post slot: 10:00 Breaking Crimson vs 15:30 Emerald & Gold
+    if now_bkk.hour < 13:
+        pal = {
+            "bg": "#0b1220",
+            "bg_overlay_rgb": "11,18,32",
+            "badge": "#dc2626",
+            "badge_shadow": "rgba(220, 38, 38, 0.45)",
+            "accent": "#facc15",
+            "headline": "#fde047",
+            "card_bg": "rgba(30, 41, 59, 0.72)",
+            "brand": "#38bdf8",
+            "fallback": "radial-gradient(circle at 30% 30%, #dc2626 0%, #1e293b 55%, #0b1220 100%)",
+            "tag_icon": "🚨",
+            "footer_label": "คิดให้คุ้ม • รู้ทันข่าวร้อนเช้า",
+        }
+    else:
+        pal = {
+            "bg": "#071a17",
+            "bg_overlay_rgb": "7,26,23",
+            "badge": "#059669",
+            "badge_shadow": "rgba(5, 150, 105, 0.45)",
+            "accent": "#34d399",
+            "headline": "#fef08a",
+            "card_bg": "rgba(15, 45, 39, 0.76)",
+            "brand": "#6ee7b7",
+            "fallback": "radial-gradient(circle at 30% 30%, #059669 0%, #134e4a 55%, #071a17 100%)",
+            "tag_icon": "📊",
+            "footer_label": "คิดให้คุ้ม • สรุปตัวเลขรอบบ่าย",
+        }
 
     safe_cat = html.escape((category or "รู้ทันข่าวร้อน").strip()[:36])
     safe_title = html.escape(title.strip()[:120])
@@ -66,7 +96,7 @@ body {{
   height: 1350px;
   overflow: hidden;
   font-family: 'Kanit', 'Noto Sans Thai', 'Garuda', sans-serif;
-  background: #0b1220;
+  background: {pal['bg']};
   color: #f8fafc;
   display: flex;
   flex-direction: column;
@@ -76,7 +106,7 @@ body {{
   width: 1080px;
   height: 620px;
   overflow: hidden;
-  background: linear-gradient(135deg, #1e293b, #0f172a);
+  background: linear-gradient(135deg, #1e293b, {pal['bg']});
 }}
 .hero-img {{
   width: 100%;
@@ -87,12 +117,12 @@ body {{
 .hero-fallback {{
   width: 100%;
   height: 100%;
-  background: radial-gradient(circle at 30% 30%, #dc2626 0%, #1e293b 55%, #0b1220 100%);
+  background: {pal['fallback']};
 }}
 .hero-overlay {{
   position: absolute;
   inset: 0;
-  background: linear-gradient(180deg, rgba(11,18,32,0.35) 0%, rgba(11,18,32,0.12) 45%, rgba(11,18,32,0.98) 100%);
+  background: linear-gradient(180deg, rgba({pal['bg_overlay_rgb']},0.35) 0%, rgba({pal['bg_overlay_rgb']},0.12) 45%, rgba({pal['bg_overlay_rgb']},0.98) 100%);
 }}
 .top-bar {{
   position: absolute;
@@ -104,13 +134,13 @@ body {{
   align-items: center;
 }}
 .badge {{
-  background: #dc2626;
+  background: {pal['badge']};
   color: #ffffff;
   font-size: 28px;
   font-weight: 700;
   padding: 12px 26px;
   border-radius: 12px;
-  box-shadow: 0 10px 24px rgba(220, 38, 38, 0.45);
+  box-shadow: 0 10px 24px {pal['badge_shadow']};
 }}
 .date-pill {{
   background: rgba(15, 23, 42, 0.84);
@@ -127,13 +157,13 @@ body {{
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  background: #0b1220;
+  background: {pal['bg']};
 }}
 .headline {{
   font-size: 52px;
   line-height: 1.24;
   font-weight: 800;
-  color: #fde047;
+  color: {pal['headline']};
   margin-bottom: 18px;
   text-shadow: 0 3px 14px rgba(0, 0, 0, 0.5);
 }}
@@ -147,8 +177,8 @@ body {{
   display: flex;
   flex-direction: column;
   gap: 14px;
-  background: rgba(30, 41, 59, 0.72);
-  border-left: 8px solid #facc15;
+  background: {pal['card_bg']};
+  border-left: 8px solid {pal['accent']};
   border-radius: 16px;
   padding: 22px 26px;
 }}
@@ -161,7 +191,7 @@ body {{
   color: #f8fafc;
 }}
 .dot {{
-  color: #facc15;
+  color: {pal['accent']};
   font-size: 22px;
   margin-top: 4px;
 }}
@@ -176,7 +206,7 @@ body {{
   color: #94a3b8;
 }}
 .brand {{
-  color: #38bdf8;
+  color: {pal['brand']};
   font-weight: 700;
   font-size: 26px;
 }}
@@ -187,7 +217,7 @@ body {{
     {hero_bg}
     <div class="hero-overlay"></div>
     <div class="top-bar">
-      <div class="badge">🚨 {safe_cat}</div>
+      <div class="badge">{pal['tag_icon']} {safe_cat}</div>
       <div class="date-pill">{today_th}</div>
     </div>
   </div>
@@ -200,7 +230,7 @@ body {{
       </div>
     </div>
     <div class="footer">
-      <span class="brand">คิดให้คุ้ม • รู้ทันข่าว &amp; ข่าวรอบโลก</span>
+      <span class="brand">{pal['footer_label']}</span>
       <span>ที่มา: {safe_source}</span>
     </div>
   </div>
