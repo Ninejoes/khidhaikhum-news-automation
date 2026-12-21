@@ -51,7 +51,7 @@ HIGHLIGHT_ORANGE = "#F28B50"
 ACCENT_RED = "#D94F3D"
 
 KHIDHAIKHUM_SLOT_THEMES: dict[str, dict[str, str]] = {
-    "07:30": {  # สรุปข่าวเช้าการเงิน — Amber Sunrise
+    "07:30": {  # สรุปข่าวเช้าการเงิน — Dot-Grid Paper, Mascot LEFT, Left-Aligned Cover
         "paper": "#FBF4E4",
         "paper_edge": "rgba(242,216,162,0.58)",
         "dot": "rgba(180,83,9,0.20)",
@@ -61,39 +61,59 @@ KHIDHAIKHUM_SLOT_THEMES: dict[str, dict[str, str]] = {
         "cover_bg": "linear-gradient(165deg, #FFF8E7 0%, #FDE68A 100%)",
         "border": "#78350F",
         "label": "ข่าวเช้าการเงิน",
+        "layout": "morning_left",
+        "texture": "radial-gradient(rgba(180,83,9,0.22) 1.6px, transparent 1.6px); background-size: 26px 26px;",
+        "mascot_css": "left: 65px; right: auto; bottom: 430px; width: 370px; height: 370px; transform: scaleX(-1);",
+        "cover_row_css": "flex-direction: row-reverse;",
+        "watermark_css": "text-align: left; padding-left: 72px;",
     },
-    "12:15": {  # เครื่องมือเว็บ คิดให้คุ้ม.online — Mint Ledger & Teal
+    "12:15": {  # เครื่องมือเว็บ คิดให้คุ้ม.online — Graph/Ledger Grid, Mascot RIGHT
         "paper": "#EEF7F4",
         "paper_edge": "rgba(176,226,214,0.56)",
-        "dot": "rgba(15,118,110,0.20)",
+        "dot": "rgba(15,118,110,0.16)",
         "ribbon": "#0F766E",
         "accent": "#0D9488",
         "hl": "#99F6E4",
         "cover_bg": "linear-gradient(165deg, #ECFEFF 0%, #A7F3D0 100%)",
         "border": "#115E59",
         "label": "ตัวเลขจริง & เครื่องมือฟรี",
+        "layout": "ledger_grid",
+        "texture": "linear-gradient(to right, rgba(15,118,110,0.14) 1px, transparent 1px), linear-gradient(to bottom, rgba(15,118,110,0.14) 1px, transparent 1px); background-size: 42px 42px;",
+        "mascot_css": "right: 78px; left: auto; bottom: 430px; width: 385px; height: 385px;",
+        "cover_row_css": "flex-direction: row;",
+        "watermark_css": "text-align: center;",
     },
-    "19:30": {  # วิเคราะห์ข่าวเศรษฐกิจค่ำ — Slate Cream & Navy
+    "19:30": {  # วิเคราะห์ข่าวเศรษฐกิจค่ำ — Horizontal Ruled Notebook, Mascot TOP-RIGHT Compact
         "paper": "#F1F5F9",
         "paper_edge": "rgba(191,210,235,0.58)",
-        "dot": "rgba(30,58,138,0.20)",
+        "dot": "rgba(30,58,138,0.16)",
         "ribbon": "#1E3A8A",
         "accent": "#2563EB",
         "hl": "#BFDBFE",
         "cover_bg": "linear-gradient(165deg, #EFF6FF 0%, #BFDBFE 100%)",
         "border": "#1E3A8A",
         "label": "เจาะลึกเศรษฐกิจค่ำ",
+        "layout": "editorial_ruled",
+        "texture": "repeating-linear-gradient(to bottom, transparent 0px, transparent 46px, rgba(30,58,138,0.13) 47px);",
+        "mascot_css": "right: 52px; left: auto; top: 108px; bottom: auto; width: 255px; height: 255px;",
+        "cover_row_css": "flex-direction: row-reverse;",
+        "watermark_css": "text-align: right; padding-right: 72px;",
     },
-    "21:00": {  # ถาม-ตอบการเงินก่อนนอน — Lavender Dusk & Plum
+    "21:00": {  # ถาม-ตอบการเงินก่อนนอน — Clean Dusk Margin, Mascot CENTERED Bottom
         "paper": "#F5F1FA",
         "paper_edge": "rgba(212,196,242,0.58)",
-        "dot": "rgba(109,40,217,0.18)",
+        "dot": "rgba(109,40,217,0.14)",
         "ribbon": "#6D28D9",
         "accent": "#7C3AED",
         "hl": "#DDD6FE",
         "cover_bg": "linear-gradient(165deg, #F5F3FF 0%, #DDD6FE 100%)",
         "border": "#4C1D95",
         "label": "Q&A การเงินก่อนนอน",
+        "layout": "qa_center",
+        "texture": "linear-gradient(to right, rgba(109,40,217,0.22) 8px, transparent 8px); background-size: 100% 100%; background-position: 36px 0;",
+        "mascot_css": "left: 50%; right: auto; bottom: 455px; width: 325px; height: 325px; transform: translateX(-50%);",
+        "cover_row_css": "flex-direction: column; align-items: center;",
+        "watermark_css": "text-align: center;",
     },
 }
 
@@ -942,13 +962,12 @@ html, body {{
   background: radial-gradient(circle at 50% 42%, rgba(255,252,245,0.58) 0%, {slot_theme['paper_edge']} 100%), {slot_theme['paper']};
 }}
 .paper-texture {{
-  position: absolute; inset: 0; pointer-events: none; opacity: 0.30;
-  background-image: radial-gradient({slot_theme['dot']} 1.2px, transparent 1.2px);
-  background-size: 28px 28px;
+  position: absolute; inset: 0; pointer-events: none; opacity: 0.42;
+  background-image: {slot_theme['texture']}
 }}
 .brand-watermark {{
-  position: absolute; top: 68px; left: 0; right: 0; text-align: center;
-  font-family: 'HandBold', 'Mali', sans-serif; font-size: 26px; color: {slot_theme['ribbon']}; opacity: 0.72;
+  position: absolute; top: 68px; left: 0; right: 0; {slot_theme['watermark_css']}
+  font-family: 'HandBold', 'Mali', sans-serif; font-size: 26px; color: {slot_theme['ribbon']}; opacity: 0.78;
 }}
 .canvas-page {{ position: absolute; inset: 0; display: none; }}
 .el-node {{ position: absolute; opacity: 0; }}
@@ -1081,6 +1100,7 @@ html, body {{
 }}
 .cover-visual-row {{
   width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 0 12px;
+  {slot_theme['cover_row_css']}
 }}
 .cover-photo-wrap {{ width: 545px; transform: rotate(0deg); flex-shrink: 0; }}
 .cover-photo-img {{ width: 100%; height: 375px; object-fit: cover; border-radius: 10px; border: 2px solid rgba(42,33,27,0.2); display: block; }}
@@ -1110,7 +1130,7 @@ html, body {{
   <div class="brand-watermark">คิดให้คุ้ม • เห็นตัวเลขจริง</div>
   {cover_html}
   {"".join(pages_html)}
-  <div id="mascotStage" class="mascot-stage" style="right: 85px;">{mascot_imgs_html}</div>
+  <div id="mascotStage" class="mascot-stage" style="{slot_theme['mascot_css']}">{mascot_imgs_html}</div>
   <div class="subtitle-wrap"><div id="subtitlePill" class="subtitle-pill"></div></div>
   <svg id="stylus" viewBox="0 0 320 320" xmlns="http://www.w3.org/2000/svg">
     <g transform="translate(12, 308) rotate(-42)">
