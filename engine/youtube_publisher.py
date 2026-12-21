@@ -8,6 +8,7 @@ from __future__ import annotations
 import logging
 import os
 import re
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
@@ -16,6 +17,7 @@ import requests
 from engine.script_generator import ProcessedStory
 
 logger = logging.getLogger(__name__)
+YOUTUBE_PAUSE_UNTIL_UTC = datetime.fromisoformat("2026-12-24T03:08:00+00:00")  # 2026-12-24 10:08 ICT
 
 GOOGLE_OAUTH_TOKEN_URL = "https://oauth2.googleapis.com/token"
 YOUTUBE_RESUMABLE_UPLOAD_URL = (
@@ -258,6 +260,9 @@ def publish_youtube_short(
 
 def publish_youtube_short_if_configured(video_path: Path, story: ProcessedStory) -> str:
     """Uploads to YouTube Shorts when credentials exist; never breaks Facebook pipeline."""
+    if os.environ.get("YT_DISABLE_PAUSE") != "1" and datetime.now(timezone.utc) < YOUTUBE_PAUSE_UNTIL_UTC:
+        logger.info("YouTube upload paused until %s (72h cooldown; Facebook unaffected)", YOUTUBE_PAUSE_UNTIL_UTC.isoformat())
+        return "paused_72h"
     if not is_youtube_configured():
         logger.info("YouTube upload skipped (YT_CLIENT_ID/YT_CLIENT_SECRET/YT_REFRESH_TOKEN not set)")
         return "skipped"
