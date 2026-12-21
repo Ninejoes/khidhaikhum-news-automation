@@ -260,12 +260,12 @@ def publish_youtube_short(
 
 def publish_youtube_short_if_configured(video_path: Path, story: ProcessedStory) -> str:
     """Uploads to YouTube Shorts when credentials exist; never breaks Facebook pipeline."""
-    if os.environ.get("YT_DISABLE_PAUSE") != "1" and datetime.now(timezone.utc) < YOUTUBE_PAUSE_UNTIL_UTC:
-        logger.info("YouTube upload paused until %s (72h cooldown; Facebook unaffected)", YOUTUBE_PAUSE_UNTIL_UTC.isoformat())
-        return "paused_72h"
     if not is_youtube_configured():
         logger.info("YouTube upload skipped (YT_CLIENT_ID/YT_CLIENT_SECRET/YT_REFRESH_TOKEN not set)")
         return "skipped"
+    if os.environ.get("YT_DISABLE_PAUSE") != "1" and datetime.now(timezone.utc) < YOUTUBE_PAUSE_UNTIL_UTC:
+        logger.info("YouTube upload paused until %s (72h cooldown; Facebook unaffected)", YOUTUBE_PAUSE_UNTIL_UTC.isoformat())
+        return "paused_72h"
     try:
         return publish_youtube_short(video_path, story)
     except Exception as exc:
