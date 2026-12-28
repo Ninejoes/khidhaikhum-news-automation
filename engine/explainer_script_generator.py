@@ -562,8 +562,9 @@ def convert_news_to_explainer_topic(
 def build_evening_digest_explainer(
     news_items: list[dict[str, Any]],
     api_key: str | None = None,
+    digest_mode: str = "evening",
 ) -> ExplainerTopic:
-    """Builds a longer (~2-2.5 min) evening summary Whiteboard Explainer covering top 3 daily hot issues."""
+    """Builds a concise Whiteboard Explainer bundling 3 stories (morning macro+forecast or evening digest)."""
     from datetime import datetime
     from zoneinfo import ZoneInfo
 
@@ -573,20 +574,37 @@ def build_evening_digest_explainer(
 
     today_th = datetime.now(ZoneInfo("Asia/Bangkok")).strftime("%d/%m/%Y")
     key = api_key or os.environ.get("GEMINI_API_KEY", "").strip()
+    is_morning_econ = digest_mode == "morning_economy"
 
     if key:
         stories_block = "\n".join(
             f"{i}. หัวข้อ: {it.get('title','')}\n   สรุป: {it.get('summary','')[:280]}"
             for i, it in enumerate(items, start=1)
         )
-        system = (
-            "คุณคือบรรณาธิการข่าวเพจ 'คิดให้คุ้ม - รู้ทันข่าว & ข่าวรอบโลก' หน้าที่คือสรุป 3 ข่าวร้อนแรงที่สุดของวัน (ทั้งข่าวไทย ข่าวด่วน และข่าวรอบโลก) "
-            "ให้เป็นคลิปสรุปยาว 2 - 2.5 นาที (280-360 คำ) แบ่งเป็น 5 Beats: hook (เปิด 3 ประเด็นร้อนแรงวันนี้ทันที ห้ามสวัสดี), "
-            "mechanism (เจาะข่าวแรงอันดับ 1 พร้อมข้อเท็จจริง/ตัวเลข), warning (เจาะข่าวแรงอันดับ 2 จุดต้องระวัง/ผลกระทบ), "
-            "math (เจาะข่าวแรงอันดับ 3 หรือข่าวรอบโลกที่ต้องรู้), checklist (สรุป 3 วิธีรับมือและรู้ทัน + ชวนกดติดตามและคอมเมนต์). "
-            "ตั้ง title แบบ SEO น่าคลิก ตอบเป็น JSON เท่านั้นตามโครงสร้าง title, category, summary, caption, beats[{beat_id,doodle_name,title,subtitle,callouts,spoken_script}]."
-        )
-        obj = call_gemini_json(system, f"สรุป 3 ข่าวร้อนวันที่ {today_th}:\n{stories_block}", key)
+        if is_morning_econ:
+            system = (
+                "คุณคือหัวหน้านักวิเคราะห์เศรษฐกิจมืออาชีพประจำเพจ 'คิดให้คุ้ม' หน้าที่คือมัดรวม 3 ข่าวเศรษฐกิจ-การเงินสำคัญเช้านี้ "
+                "(ทองคำ, ดอกเบี้ย, บาท, หุ้น, ค่าครองชีพ, นโยบายเศรษฐกิจ) พร้อม **คาดการณ์แนวโน้มระยะสั้นและผลกระทบต่อกระเป๋าตังค์คนไทย** "
+                "เขียนภาษาไทยมืออาชีพ อ่านง่าย กระชับ ชวนติดตาม แนว SEO (ใส่คีย์เวิร์ดคนค้นหาจริง เช่น ราคาทอง ดอกเบี้ย เงินบาท หุ้นไทย) "
+                "ห้ามทักทายคำว่าสวัสดี แบ่งเป็น 5 Beats (240-320 คำ): "
+                "hook (เปิด 3 ตัวเลข/ข่าวเศรษฐกิจใหญ่เช้านี้ทันที), "
+                "mechanism (สรุปข่าวเศรษฐกิจเด่นที่ 1 + ผลกระทบจริง), "
+                "warning (สรุปข่าวเศรษฐกิจที่ 2 + จุดที่ต้องจับตา/ความเสี่ยง), "
+                "math (สรุปข่าวเศรษฐกิจที่ 3 + **คาดการณ์แนวโน้มสัปดาห์นี้** อย่างมีเหตุผล), "
+                "checklist (3 เช็กลิสต์เตรียมรับมือกับเงินของคุณวันนี้ + ชวนคอมเมนต์ถามมุมมอง & กดติดตาม). "
+                "ตอบเป็น JSON เท่านั้น: title, category, summary, caption (มี hashtags SEO ไม่เกิน 5 อัน ห้ามมี URL), beats[{beat_id,doodle_name,title,subtitle,callouts,spoken_script}]."
+            )
+            user_msg = f"มัดรวมข่าวเศรษฐกิจเช้านี้วันที่ {today_th} พร้อมคาดการณ์แบบมืออาชีพ:\n{stories_block}"
+        else:
+            system = (
+                "คุณคือบรรณาธิการข่าวเพจ 'คิดให้คุ้ม - รู้ทันข่าว & ข่าวรอบโลก' หน้าที่คือสรุป 3 ข่าวร้อนแรงที่สุดของวัน (ทั้งข่าวไทย ข่าวด่วน และข่าวรอบโลก) "
+                "ให้เป็นคลิปสรุปยาว 2 - 2.5 นาที (280-360 คำ) แบ่งเป็น 5 Beats: hook (เปิด 3 ประเด็นร้อนแรงวันนี้ทันที ห้ามสวัสดี), "
+                "mechanism (เจาะข่าวแรงอันดับ 1 พร้อมข้อเท็จจริง/ตัวเลข), warning (เจาะข่าวแรงอันดับ 2 จุดต้องระวัง/ผลกระทบ), "
+                "math (เจาะข่าวแรงอันดับ 3 หรือข่าวรอบโลกที่ต้องรู้), checklist (สรุป 3 วิธีรับมือและรู้ทัน + ชวนกดติดตามและคอมเมนต์). "
+                "ตั้ง title แบบ SEO น่าคลิก ตอบเป็น JSON เท่านั้นตามโครงสร้าง title, category, summary, caption, beats[{beat_id,doodle_name,title,subtitle,callouts,spoken_script}]."
+            )
+            user_msg = f"สรุป 3 ข่าวร้อนวันที่ {today_th}:\n{stories_block}"
+        obj = call_gemini_json(system, user_msg, key)
         if obj and obj.get("beats") and len(obj["beats"]) >= 5:
             beats = [
                 ExplainerBeat(
@@ -602,9 +620,15 @@ def build_evening_digest_explainer(
                 for bid, b in zip(("hook", "mechanism", "warning", "math", "checklist"), obj["beats"][:5])
             ]
             if all(b.spoken_script.strip() for b in beats):
+                default_title = (
+                    f"สรุปข่าวเศรษฐกิจเช้านี้ & คาดการณ์แนวโน้ม ({today_th})"
+                    if is_morning_econ
+                    else f"รู้ทันข่าวร้อน & ข่าวรอบโลก ({today_th})"
+                )
+                default_cat = "เศรษฐกิจ & คาดการณ์เช้านี้" if is_morning_econ else "รู้ทันข่าวร้อน & รอบโลก"
                 return ExplainerTopic(
-                    title=str(obj.get("title", f"รู้ทันข่าวร้อน & ข่าวรอบโลก ({today_th})")),
-                    category=str(obj.get("category", "รู้ทันข่าวร้อน & รอบโลก")),
+                    title=str(obj.get("title", default_title)),
+                    category=str(obj.get("category", default_cat)),
                     summary=str(obj.get("summary", items[0].get("summary", ""))),
                     caption=str(obj.get("caption", "")),
                     beats=beats,
@@ -617,7 +641,11 @@ def build_evening_digest_explainer(
     t1 = _cap_spoken(n1["title"], 75)
     t2 = _cap_spoken(n2["title"], 75)
     t3 = _cap_spoken(n3["title"], 75)
-    digest_title = f"รู้ทัน 3 ข่าวร้อนวันนี้ ({today_th}): {t1[:34]}"
+    digest_title = (
+        f"สรุปเศรษฐกิจเช้านี้ ({today_th}): {t1[:32]} + คาดการณ์"
+        if is_morning_econ
+        else f"รู้ทัน 3 ข่าวร้อนวันนี้ ({today_th}): {t1[:34]}"
+    )
     beats = [
         ExplainerBeat(
             beat_id="hook",

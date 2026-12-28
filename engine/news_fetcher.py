@@ -423,3 +423,86 @@ def fetch_latest_news() -> list[RawNewsItem]:
         ]
 
     return all_items
+
+
+_ECONOMY_KEYWORDS = (
+    "ทอง", "ราคาทอง", "ดอกเบี้ย", "กนง", "แบงก์ชาติ", "ธปท", "หุ้น", "set", "เงินบาท", "บาท",
+    "น้ำมัน", "ดีเซล", "เบนซิน", "ค่าไฟ", "เงินเฟ้อ", "ค่าครองชีพ", "ค่าแรง", "ภาษี", "ลดหย่อน",
+    "หนี้", "แก้หนี้", "กู้บ้าน", "รีไฟแนนซ์", "สินเชื่อ", "บัตรเครดิต", "ประกันสังคม", "เศรษฐกิจ",
+    "gdp", "ส่งออก", "ลงทุน", "กองทุน", "ออม", "ธนาคาร", "สลาก", "ดิจิทัล", "แจกเงิน", "สวัสดิการ",
+    "ตลาดทุน", "อสังหา", "ผ่อน", "รายได้", "เงินเดือน", "ธุรกิจ", "sme", "ค้าปลีก", "ท่องเที่ยว",
+)
+
+_WARNING_KEYWORDS = (
+    "เตือนภัย", "มิจฉาชีพ", "ดูดเงิน", "สแกม", "หลอก", "ไฟไหม้", "น้ำท่วม", "แผ่นดินไหว", "พายุ",
+    "pm2.5", "ฝุ่น", "อาชญากรรม", "กราดยิง", "ระเบิด", "อุบัติเหตุ", "กฎหมาย", "กฎใหม่", "ปรับใหม่",
+    "จับจริง", "ระวัง", "โรคระบาด", "ระบาด", "อันตราย", "แฮก", "sms", "ลิงก์", "คอลเซ็นเตอร์",
+)
+
+_ECONOMY_FEED_CATEGORIES = (
+    "ประเด็นร้อนการเงิน SEO",
+    "ข่าวร้อนเศรษฐกิจและการเงิน",
+    "เศรษฐกิจและการเงิน",
+    "เศรษฐกิจ & ปากท้อง",
+)
+
+
+def is_economy_news(item: RawNewsItem) -> bool:
+    """True when an RSS item belongs to economy, markets, personal finance, gold, or cost of living."""
+    if item.category in _ECONOMY_FEED_CATEGORIES:
+        return True
+    blob = f"{item.title} {item.summary}".lower()
+    return any(kw in blob for kw in _ECONOMY_KEYWORDS)
+
+
+def is_warning_news(item: RawNewsItem) -> bool:
+    """True when an RSS item involves a scam, disaster, law change, or public warning."""
+    blob = f"{item.title} {item.summary}".lower()
+    return any(kw in blob for kw in _WARNING_KEYWORDS)
+
+
+def fetch_economy_news() -> list[RawNewsItem]:
+    """Fetch & rank live Thai macro, finance, gold, rates, and wallet-impact news (for morning slots)."""
+    econ_feeds = [f for f in DEFAULT_FEEDS if f["category"] in _ECONOMY_FEED_CATEGORIES or "Google Trends" in f["name"]]
+    items: list[RawNewsItem] = []
+    seen: set[str] = set()
+    for feed in econ_feeds:
+        for it in fetch_news_from_rss(feed["rss"], feed["name"], feed["category"]):
+            key = _normalize_title_key(it.title)
+            if not key or key in seen:
+                continue
+            if not is_economy_news(it):
+                continue
+            seen.add(key)
+            items.append(it)
+    items.sort(key=lambda x: float(x.metadata.get("hot_score", 0.0)), reverse=True)
+    if len(items) < 3:
+        for it in fetch_latest_news():
+            key = _normalize_title_key(it.title)
+            if key not in seen and is_economy_news(it):
+                seen.add(key)
+                items.append(it)
+    return items or fetch_latest_news()
+
+
+def fetch_general_hot_news() -> list[RawNewsItem]:
+    """Fetch & rank live Thai trending NON-economy news (social, alerts, law, tech, viral) for afternoon slot."""
+    gen_feeds = [f for f in DEFAULT_FEEDS if f["category"] not in _ECONOMY_FEED_CATEGORIES]
+    items: list[RawNewsItem] = []
+    seen: set[str] = set()
+    for feed in gen_feeds:
+        for it in fetch_news_from_rss(feed["rss"], feed["name"], feed["category"]):
+            key = _normalize_title_key(it.title)
+            if not key or key in seen:
+                continue
+            # Strictly exclude pure economy/market/gold headlines from afternoon general hot news
+            if is_economy_news(it) and not is_warning_news(it):
+                continue
+            seen.add(key)
+            it.metadata["is_warning"] = is_warning_news(it)
+            # Slightly boost warning/public-interest alerts so viewers stay safe & engage in comments
+            if it.metadata["is_warning"]:
+                it.metadata["hot_score"] = float(it.metadata.get("hot_score", 0.0)) + 2.5
+            items.append(it)
+    items.sort(key=lambda x: float(x.metadata.get("hot_score", 0.0)), reverse=True)
+    return items or fetch_latest_news()

@@ -54,24 +54,40 @@ def render_news_photo_card(
         for item in bullet_items
     )
 
-    # Distinct STRUCTURAL layout per Photo Post slot:
-    # 10:00 (Morning) -> Full-bleed TOP Hero Photo + Dark Crimson Newsdesk below
-    # 15:30 (Afternoon) -> Mint-Emerald Editorial Text Deck on TOP + Rounded Inset Photo Card at BOTTOM!
+    # Distinct STRUCTURAL layout + daily rotating palette per Photo Post slot:
+    # 10:00 (Morning Economy) -> Full-bleed TOP Hero Photo + rotating Navy-Gold / Charcoal-Amber Macro Desk
+    # 15:30 (Afternoon Hot News) -> Editorial Text Deck TOP + Rounded Inset Photo BOTTOM (Emerald / Coral Alert!)
     is_afternoon = now_bkk.hour >= 13
+    day_variant = now_bkk.toordinal() % 2
     if not is_afternoon:
-        pal = {
-            "bg": "#0b1220",
-            "bg_overlay_rgb": "11,18,32",
-            "badge": "#dc2626",
-            "badge_shadow": "rgba(220, 38, 38, 0.45)",
-            "accent": "#facc15",
-            "headline": "#fde047",
-            "card_bg": "rgba(30, 41, 59, 0.72)",
-            "brand": "#38bdf8",
-            "fallback": "radial-gradient(circle at 30% 30%, #dc2626 0%, #1e293b 55%, #0b1220 100%)",
-            "tag_icon": "🚨",
-            "footer_label": "คิดให้คุ้ม • รู้ทันข่าวร้อนเช้า",
-        }
+        if day_variant == 0:
+            pal = {
+                "bg": "#0b1220",
+                "bg_overlay_rgb": "11,18,32",
+                "badge": "#0284c7",
+                "badge_shadow": "rgba(2, 132, 199, 0.45)",
+                "accent": "#38bdf8",
+                "headline": "#fde047",
+                "card_bg": "rgba(30, 41, 59, 0.78)",
+                "brand": "#38bdf8",
+                "fallback": "radial-gradient(circle at 30% 30%, #0284c7 0%, #1e293b 55%, #0b1220 100%)",
+                "tag_icon": "📈",
+                "footer_label": "คิดให้คุ้ม • วิเคราะห์เศรษฐกิจ & คาดการณ์เช้า",
+            }
+        else:
+            pal = {
+                "bg": "#18120e",
+                "bg_overlay_rgb": "24,18,14",
+                "badge": "#d97706",
+                "badge_shadow": "rgba(217, 119, 6, 0.45)",
+                "accent": "#fbbf24",
+                "headline": "#fef08a",
+                "card_bg": "rgba(44, 34, 26, 0.80)",
+                "brand": "#fbbf24",
+                "fallback": "radial-gradient(circle at 30% 30%, #d97706 0%, #292018 55%, #18120e 100%)",
+                "tag_icon": "💰",
+                "footer_label": "คิดให้คุ้ม • มัดรวมเศรษฐกิจเช้า & คาดการณ์",
+            }
         doc_html = f"""<!doctype html>
 <html lang="th">
 <head>
@@ -139,6 +155,15 @@ body {{
 </html>
 """
     else:
+        is_warn_card = any(k in f"{category} {title}".lower() for k in ("เตือนภัย", "ระวัง", "มิจฉาชีพ", "ดูดเงิน", "ไฟไหม้", "น้ำท่วม", "ฝุ่น", "กฎหมาย", "กฎใหม่", "ด่วน"))
+        if is_warn_card or day_variant == 1:
+            af_bg = "linear-gradient(170deg, #fff1f2 0%, #ffe4e6 100%)"
+            af_ink, af_sub, af_badge, af_border, af_num_bg, af_icon = "#881337", "#9f1239", "#e11d48", "#fda4af", "#be123c", "⚠️"
+            af_footer = "คิดให้คุ้ม • ข่าวเด่น & เตือนภัยรอบบ่าย"
+        else:
+            af_bg = "linear-gradient(170deg, #ecfdf5 0%, #d1fae5 100%)"
+            af_ink, af_sub, af_badge, af_border, af_num_bg, af_icon = "#022c22", "#065f46", "#059669", "#a7f3d0", "#059669", "🔥"
+            af_footer = "คิดให้คุ้ม • ข่าวเด่นวันนี้รอบบ่าย"
         numbered_html = "".join(
             f'<div class="num-card"><span class="num-badge">{i + 1}</span><span>{item}</span></div>'
             for i, item in enumerate(bullet_items)
@@ -155,45 +180,45 @@ body {{
   height: 1350px;
   overflow: hidden;
   font-family: 'Kanit', 'Noto Sans Thai', 'Garuda', sans-serif;
-  background: linear-gradient(170deg, #ecfdf5 0%, #d1fae5 100%);
-  color: #064e3b;
+  background: {af_bg};
+  color: {af_ink};
   padding: 46px 52px 38px;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
 }}
 .top-meta {{ display: flex; justify-content: space-between; align-items: center; margin-bottom: 18px; }}
-.badge {{ background: #059669; color: #ffffff; font-size: 27px; font-weight: 700; padding: 10px 26px; border-radius: 999px; box-shadow: 0 8px 18px rgba(5, 150, 105, 0.28); }}
-.date-pill {{ background: #ffffff; border: 2px solid #059669; color: #065f46; font-size: 24px; font-weight: 600; padding: 8px 22px; border-radius: 999px; }}
-.headline {{ font-size: 48px; line-height: 1.24; font-weight: 800; color: #022c22; margin-bottom: 14px; }}
-.summary {{ font-size: 27px; line-height: 1.42; color: #065f46; margin-bottom: 20px; }}
+.badge {{ background: {af_badge}; color: #ffffff; font-size: 27px; font-weight: 700; padding: 10px 26px; border-radius: 999px; box-shadow: 0 8px 18px rgba(15, 23, 42, 0.18); }}
+.date-pill {{ background: #ffffff; border: 2px solid {af_badge}; color: {af_sub}; font-size: 24px; font-weight: 600; padding: 8px 22px; border-radius: 999px; }}
+.headline {{ font-size: 48px; line-height: 1.24; font-weight: 800; color: {af_ink}; margin-bottom: 14px; }}
+.summary {{ font-size: 27px; line-height: 1.42; color: {af_sub}; margin-bottom: 20px; }}
 .num-list {{ display: flex; flex-direction: column; gap: 12px; margin-bottom: 24px; }}
 .num-card {{
   display: flex; align-items: center; gap: 16px;
-  background: #ffffff; border: 2.5px solid #a7f3d0; border-radius: 18px;
+  background: #ffffff; border: 2.5px solid {af_border}; border-radius: 18px;
   padding: 15px 22px; font-size: 26px; line-height: 1.32; color: #0f172a;
-  box-shadow: 0 6px 14px rgba(6, 78, 59, 0.08);
+  box-shadow: 0 6px 14px rgba(15, 23, 42, 0.08);
 }}
 .num-badge {{
   flex-shrink: 0; width: 40px; height: 40px; border-radius: 12px;
-  background: #059669; color: #ffffff; font-weight: 700; font-size: 24px;
+  background: {af_num_bg}; color: #ffffff; font-weight: 700; font-size: 24px;
   display: flex; align-items: center; justify-content: center;
 }}
 .bottom-photo-card {{
   position: relative; width: 100%; height: 390px; border-radius: 28px;
   overflow: hidden; border: 6px solid #ffffff;
-  box-shadow: 0 18px 34px rgba(6, 78, 59, 0.18);
+  box-shadow: 0 18px 34px rgba(15, 23, 42, 0.18);
 }}
 .hero-img {{ width: 100%; height: 100%; object-fit: cover; }}
-.hero-fallback {{ width: 100%; height: 100%; background: radial-gradient(circle at 30% 30%, #10b981 0%, #065f46 70%, #022c22 100%); }}
-.footer {{ margin-top: 18px; display: flex; justify-content: space-between; align-items: center; font-size: 23px; color: #065f46; }}
-.brand {{ font-weight: 700; font-size: 25px; color: #047857; }}
+.hero-fallback {{ width: 100%; height: 100%; background: radial-gradient(circle at 30% 30%, {af_badge} 0%, {af_sub} 70%, {af_ink} 100%); }}
+.footer {{ margin-top: 18px; display: flex; justify-content: space-between; align-items: center; font-size: 23px; color: {af_sub}; }}
+.brand {{ font-weight: 700; font-size: 25px; color: {af_num_bg}; }}
 </style>
 </head>
 <body>
   <div>
     <div class="top-meta">
-      <div class="badge">📊 {safe_cat}</div>
+      <div class="badge">{af_icon} {safe_cat}</div>
       <div class="date-pill">{today_th}</div>
     </div>
     <h1 class="headline">{safe_title}</h1>
@@ -203,7 +228,7 @@ body {{
   <div>
     <div class="bottom-photo-card">{hero_bg}</div>
     <div class="footer">
-      <span class="brand">คิดให้คุ้ม • สรุปตัวเลขรอบบ่าย</span>
+      <span class="brand">{af_footer}</span>
       <span>ที่มา: {safe_source}</span>
     </div>
   </div>
