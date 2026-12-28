@@ -643,7 +643,26 @@ def run_photo_post_pipeline(
             pool = fresh or rss_items
             is_warn_photo = False
             if pool:
-                chosen = pool[0]
+                # Try up to top 6 fresh stories (RSS-image items first) so Photo Posts almost ALWAYS carry a REAL news photo!
+                ranked_candidates = sorted(
+                    pool,
+                    key=lambda it: (1 if it.metadata.get("image_url") else 0, float(it.metadata.get("hot_score", 0.0))),
+                    reverse=True,
+                )
+                chosen = ranked_candidates[0]
+                curated = None
+                for cand in ranked_candidates[:6]:
+                    got_photo = download_article_photo(
+                        cand.link,
+                        str(cand.metadata.get("image_url", "")),
+                        work_dir,
+                        1,
+                        source_name=cand.source_name,
+                    )
+                    if got_photo is not None:
+                        chosen = cand
+                        curated = got_photo
+                        break
                 is_warn_photo = bool(chosen.metadata.get("is_warning"))
                 cat_lbl = (
                     ("เตือนภัย & ข้อควรระวัง" if is_warn_photo else "ข่าวเด่นวันนี้")
@@ -668,17 +687,12 @@ def run_photo_post_pipeline(
                 if not topic.category or topic.category == "การเงินและเศรษฐกิจ":
                     topic.category = cat_lbl
                 source_name = chosen.source_name
-                curated = download_article_photo(
-                    chosen.link,
-                    str(chosen.metadata.get("image_url", "")),
-                    work_dir,
-                    1,
-                    source_name=chosen.source_name,
-                ) or search_wikimedia_photo(
-                    _pick_photo_query_for_text(f"{topic.title} {topic.category} {topic.summary}"),
-                    work_dir,
-                    1,
-                )
+                if curated is None:
+                    curated = search_wikimedia_photo(
+                        _pick_photo_query_for_text(f"{topic.title} {topic.category} {topic.summary}"),
+                        work_dir,
+                        1,
+                    )
             else:
                 curated_photo_topic = get_curated_slot_episode(slot_kind, posted_titles=posted_titles)
                 topic = curated_photo_topic or generate_explainer_topic("ข่าวเศรษฐกิจไทยวันนี้", api_key=gemini_key)

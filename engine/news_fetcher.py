@@ -474,6 +474,8 @@ def fetch_economy_news() -> list[RawNewsItem]:
             if not is_economy_news(it):
                 continue
             seen.add(key)
+            if it.metadata.get("image_url"):
+                it.metadata["hot_score"] = float(it.metadata.get("hot_score", 0.0)) + 2.0
             items.append(it)
     items.sort(key=lambda x: float(x.metadata.get("hot_score", 0.0)), reverse=True)
     if len(items) < 3:
@@ -500,6 +502,8 @@ def fetch_general_hot_news() -> list[RawNewsItem]:
                 continue
             seen.add(key)
             it.metadata["is_warning"] = is_warning_news(it)
+            if it.metadata.get("image_url"):
+                it.metadata["hot_score"] = float(it.metadata.get("hot_score", 0.0)) + 2.0
             # Slightly boost warning/public-interest alerts so viewers stay safe & engage in comments
             if it.metadata["is_warning"]:
                 it.metadata["hot_score"] = float(it.metadata.get("hot_score", 0.0)) + 2.5
