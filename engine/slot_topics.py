@@ -753,8 +753,8 @@ def get_evening_vs_topics() -> list[ExplainerTopic]:
             hashtags=tags[:5],
             beats_spec=[
                 {"id": "hook", "doodle": doodle, "title": sub[:32], "subtitle": "เงินเท่ากัน แต่ปลายทางต่างกัน!", "callouts": [a_lbl, b_lbl], "spoken": f"{title}! {sub} ถ้าเป็นคุณจะเลือกฝั่งไหนครับ?"},
-                {"id": "mechanism", "doodle": "calculator", "title": "ฝั่ง A ได้อะไรจริง?", "subtitle": a_lbl[:40], "callouts": [a_lbl, "เน้นความมั่นคง/สภาพคล่องระยะสั้น"], "spoken": f"เริ่มจากฝั่งแรกครับ {a_lbl} จุดเด่นคือเข้าใจง่าย ความเสี่ยงต่ำ เหมาะกับคนที่อยากได้ความชัวร์"},
-                {"id": "warning", "doodle": "warning", "title": "ฝั่ง B ต่างกันตรงที่...", "subtitle": b_lbl[:40], "callouts": [b_lbl, diff], "spoken": f"แต่ฝั่งสอง {b_lbl} ต่างกันตรงที่ {diff} ครับ"},
+                {"id": "mechanism", "doodle": "calculator", "title": "ฝั่ง A ได้อะไรจริง?", "subtitle": a_lbl.split(":")[0].strip(), "callouts": [a_lbl, "เน้นความมั่นคง/สภาพคล่องระยะสั้น"], "spoken": f"เริ่มจากฝั่งแรกครับ {a_lbl} จุดเด่นคือเข้าใจง่าย ความเสี่ยงต่ำ เหมาะกับคนที่อยากได้ความชัวร์"},
+                {"id": "warning", "doodle": "warning", "title": "ฝั่ง B ต่างกันตรงที่...", "subtitle": b_lbl.split(":")[0].strip(), "callouts": [b_lbl, diff], "spoken": f"แต่ฝั่งสอง {b_lbl} ต่างกันตรงที่ {diff} ครับ"},
                 {"id": "math", "doodle": "money_bag", "title": "สรุปจุดตัดสินใจ", "subtitle": "ไม่มีถูกผิด อยู่ที่เป้าของคุณ", "callouts": [diff, "เลือกให้ตรงจังหวะเงินและเป้าหมายตัวเอง"], "spoken": f"สรุปชัดๆ {diff} เช็กเงินสำรองฉุกเฉินก่อนเลือกเสมอ จะได้ไม่พลาดครับ"},
                 {"id": "checklist", "doodle": "checklist", "title": "ถ้าเป็นคุณ เลือกแบบไหน?", "subtitle": "คอมเมนต์ A หรือ B + กดติดตาม!", "callouts": ["💬 คอมเมนต์เลือกฝั่ง A หรือ B เลย!", "🔔 กดติดตามคิดให้คุ้มไว้ดู VS ตอนต่อไป"], "spoken": f"{question} คอมเมนต์บอกฝั่งที่คุณเลือก แล้วกดติดตามคิดให้คุ้มไว้ดูตอนต่อไปนะครับ!"},
             ],

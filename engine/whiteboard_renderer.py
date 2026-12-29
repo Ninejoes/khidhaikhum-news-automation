@@ -1324,8 +1324,34 @@ def render_complete_whiteboard_explainer(
     bgm_path: Path,
     output_mp4: Path,
     work_dir: Path,
+    *,
+    source_name: str = "คิดให้คุ้ม",
+    force_aspect: str | None = None,
 ) -> Path:
-    """Render full Style-A Sketch-Note Explainer Reel (Playwright + Chrome + FFmpeg 30fps)."""
+    """Render full explainer video (default: MikeDev115 TH-style Navy & Whiteboard studio).
+
+    Automatically selects:
+    - 9:16 (1080x1920) when total duration < 180s (< 3 min)
+    - 16:9 (1920x1080) when total duration >= 180s (>= 3 min)
+
+    Set ``KHIDHAIKHUM_VISUAL_STYLE=sketch`` to fall back to the legacy cream sketch renderer.
+    """
+    style = os.environ.get("KHIDHAIKHUM_VISUAL_STYLE", "studio").strip().lower()
+    if style != "sketch":
+        from engine.studio_renderer import render_studio_explainer
+
+        out_mp4, w, h, aspect, dur = render_studio_explainer(
+            topic=topic,
+            beat_audios=beat_audios,
+            bgm_path=bgm_path,
+            output_mp4=output_mp4,
+            work_dir=work_dir,
+            force_aspect=force_aspect,
+            source_name=source_name,
+        )
+        setattr(topic, "_render_meta", {"width": w, "height": h, "aspect_ratio": aspect, "duration_sec": dur})
+        return out_mp4
+
     work_dir.mkdir(parents=True, exist_ok=True)
     output_mp4.parent.mkdir(parents=True, exist_ok=True)
 

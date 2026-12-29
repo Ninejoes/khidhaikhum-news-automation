@@ -481,23 +481,56 @@ def run_explainer_pipeline(
         bgm_path = work_dir / "lofi_bgm.wav"
         generate_lofi_background_music(total_voice_dur + 5.0, bgm_path)
 
-        # Stage 4: Render complete whiteboard explainer video
-        logger.info("Stage 4: Rendering 1080x1920 Whiteboard Doodly Explainer Reel...")
+        # Stage 4: Render Studio Documentary Explainer (auto 9:16 < 3 min, 16:9 >= 3 min)
+        from engine.studio_renderer import COVER_HOLD_SEC, resolve_video_dimensions
+
+        est_total_dur = total_voice_dur + COVER_HOLD_SEC
+        target_w, target_h, target_aspect = resolve_video_dimensions(est_total_dur)
+        logger.info(
+            "Stage 4: Rendering %s (%dx%d) Studio Explainer (duration %.1fs)...",
+            target_aspect, target_w, target_h, est_total_dur,
+        )
         temp_video = work_dir / "whiteboard_reel.mp4"
-        render_complete_whiteboard_explainer(topic, beat_audios, bgm_path, temp_video, work_dir)
+        render_complete_whiteboard_explainer(
+            topic,
+            beat_audios,
+            bgm_path,
+            temp_video,
+            work_dir,
+            source_name=news_source_name,
+        )
+        render_meta = getattr(topic, "_render_meta", None) or {
+            "width": target_w,
+            "height": target_h,
+            "aspect_ratio": target_aspect,
+            "duration_sec": est_total_dur,
+        }
 
         final_output = output_path or (Path.cwd() / "outputs" / "whiteboard-explainer.mp4")
         final_output.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(temp_video, final_output)
-        logger.info("Whiteboard Explainer Reel saved: %s (%.1f MB)", final_output, final_output.stat().st_size / (1024 * 1024))
+        logger.info(
+            "Studio Explainer saved: %s (%.1f MB, %s %dx%d, %.1fs)",
+            final_output,
+            final_output.stat().st_size / (1024 * 1024),
+            render_meta["aspect_ratio"],
+            render_meta["width"],
+            render_meta["height"],
+            render_meta["duration_sec"],
+        )
 
         # Stage 5: Publish if requested
         post_url = "render_only"
         youtube_url = "render_only"
         tiktok_url = "render_only"
         if publish:
-            logger.info("Stage 5: Publishing Explainer Reel to Facebook, YouTube Shorts & TikTok...")
-            story_metadata = {}
+            logger.info("Stage 5: Publishing Explainer (%s) to Facebook, YouTube & TikTok...", render_meta["aspect_ratio"])
+            story_metadata = {
+                "width": render_meta["width"],
+                "height": render_meta["height"],
+                "aspect_ratio": render_meta["aspect_ratio"],
+                "duration_sec": render_meta["duration_sec"],
+            }
             if active_item_id:
                 story_metadata["item_id"] = active_item_id
 

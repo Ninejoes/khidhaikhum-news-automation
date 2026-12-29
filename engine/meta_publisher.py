@@ -573,10 +573,12 @@ def publish_via_newsroom(
     # Guarantee full compliance with Cloudflare Newsroom Worker checks
     sources_payload = ensure_publish_sources(sources_payload, story.title)
 
+    vid_w = str(int((story.metadata or {}).get("width") or 1080))
+    vid_h = str(int((story.metadata or {}).get("height") or 1920))
     form_data = {
         "itemId": str(item_id),
-        "width": "1080",
-        "height": "1920",
+        "width": vid_w,
+        "height": vid_h,
         "sources_json": json.dumps(sources_payload),
     }
 

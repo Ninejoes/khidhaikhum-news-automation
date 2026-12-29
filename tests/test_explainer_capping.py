@@ -149,6 +149,74 @@ class ExplainerCappingTests(unittest.TestCase):
         self.assertIn("ข่าวโพสต์จริงแล้ว", titles)
         self.assertNotIn("ข่าวดราฟต์ยังไม่โพสต์", titles)
 
+    def test_studio_aspect_ratio_rule_and_youtube_shorts_gate(self) -> None:
+        from engine.script_generator import ProcessedStory
+        from engine.slot_topics import get_evening_vs_topics
+        from engine.studio_renderer import (
+            _build_steps_data,
+            build_studio_html_document,
+            resolve_video_dimensions,
+        )
+        from engine.whiteboard_renderer import _split_subtitles
+        from engine.youtube_publisher import build_youtube_metadata
+
+        # User rule: < 3 min (180s) -> 9:16; >= 3 min (180s) -> 16:9
+        self.assertEqual(resolve_video_dimensions(60.0), (1080, 1920, "9:16"))
+        self.assertEqual(resolve_video_dimensions(179.9), (1080, 1920, "9:16"))
+        self.assertEqual(resolve_video_dimensions(180.0), (1920, 1080, "16:9"))
+        self.assertEqual(resolve_video_dimensions(360.0), (1920, 1080, "16:9"))
+
+        # YouTube metadata: Shorts tag only for short 9:16 clips, NOT >= 3 min 16:9
+        short_story = ProcessedStory(
+            title="สรุปสั้น",
+            category="การเงิน",
+            summary="สรุป",
+            script="สั้น",
+            caption="ข้อความสั้น #คิดให้คุ้ม",
+            scenes=[],
+            source_name="คิดให้คุ้ม",
+            source_url="https://example.com",
+            metadata={"aspect_ratio": "9:16", "duration_sec": 95.0},
+        )
+        long_story = ProcessedStory(
+            title="เจาะลึกยาว",
+            category="การเงิน",
+            summary="สรุป",
+            script="ยาว",
+            caption="ข้อความยาว #คิดให้คุ้ม",
+            scenes=[],
+            source_name="คิดให้คุ้ม",
+            source_url="https://example.com",
+            metadata={"aspect_ratio": "16:9", "duration_sec": 240.0},
+        )
+        short_meta = build_youtube_metadata(short_story)
+        long_meta = build_youtube_metadata(long_story)
+        self.assertIn("#Shorts", short_meta["snippet"]["description"])
+        self.assertIn("Shorts", short_meta["snippet"]["tags"])
+        self.assertNotIn("#Shorts", long_meta["snippet"]["description"])
+        self.assertNotIn("Shorts", long_meta["snippet"]["tags"])
+
+        # Studio HTML builds cleanly in both 9:16 and 16:9 with whiteboard, split comparison, & source pill
+        topic = get_evening_vs_topics()[0]
+        for w, h, aspect in ((1080, 1920, "9:16"), (1920, 1080, "16:9")):
+            steps, _ = _build_steps_data(topic, [12.0] * len(topic.beats), 0.5, _split_subtitles, aspect == "16:9")
+            doc = build_studio_html_document(
+                topic=topic,
+                steps_data=steps,
+                total_frames=240,
+                cover_frames=12,
+                width=w,
+                height=h,
+                aspect=aspect,
+                font_css="",
+                mascots={},
+                source_name="คิดให้คุ้ม",
+            )
+            self.assertIn(f"width: {w}px; height: {h}px;", doc)
+            self.assertIn("whiteboard-card", doc)
+            self.assertIn("split-card", doc)
+            self.assertIn("source-pill", doc)
+
 
 if __name__ == "__main__":
     unittest.main()

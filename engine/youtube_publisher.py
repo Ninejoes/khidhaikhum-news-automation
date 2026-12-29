@@ -43,10 +43,16 @@ def _truncate_text(text: str, limit: int) -> str:
     return clean[: limit - 1].rstrip() + "…"
 
 
+def _is_longform_landscape(story: ProcessedStory) -> bool:
+    meta = story.metadata or {}
+    aspect = str(meta.get("aspect_ratio") or "").strip()
+    dur = float(meta.get("duration_sec") or 0.0)
+    return aspect == "16:9" or dur >= 180.0
+
+
 def _extract_tags(story: ProcessedStory, max_total_chars: int = 420) -> list[str]:
     """Builds deduplicated YouTube tags within YouTube's 500-character limit."""
     base_tags = [
-        "Shorts",
         "คิดให้คุ้ม",
         "การเงิน",
         "การเงินส่วนบุคคล",
@@ -54,6 +60,8 @@ def _extract_tags(story: ProcessedStory, max_total_chars: int = 420) -> list[str
         "ความรู้การเงิน",
         "ข่าวเศรษฐกิจ",
     ]
+    if not _is_longform_landscape(story):
+        base_tags.insert(0, "Shorts")
     hashtag_matches = re.findall(r"#([A-Za-z0-9_\u0E00-\u0E7F]+)", story.caption or "")
     if story.category:
         hashtag_matches.append(_sanitize_youtube_text(story.category))
@@ -93,7 +101,7 @@ def build_youtube_metadata(
 
     body_source = _sanitize_youtube_text(story.caption or story.summary or raw_title)
     desc_lines = [body_source]
-    if "#shorts" not in body_source.lower():
+    if not _is_longform_landscape(story) and "#shorts" not in body_source.lower():
         desc_lines.append("")
         desc_lines.append("#Shorts")
     if "คิดให้คุ้ม.online" not in body_source and "xn--42ca1cxc6bwc5a4frcc" not in body_source:
