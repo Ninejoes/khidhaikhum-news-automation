@@ -17,6 +17,7 @@ import requests
 from engine.script_generator import ProcessedStory
 
 logger = logging.getLogger(__name__)
+YOUTUBE_MANUAL_PAUSE = True  # Paused indefinitely at user request (2026-12-29); set False to resume
 YOUTUBE_PAUSE_UNTIL_UTC = datetime.fromisoformat("2026-12-24T03:08:00+00:00")  # 2026-12-24 10:08 ICT
 
 GOOGLE_OAUTH_TOKEN_URL = "https://oauth2.googleapis.com/token"
@@ -271,6 +272,9 @@ def publish_youtube_short_if_configured(video_path: Path, story: ProcessedStory)
     if not is_youtube_configured():
         logger.info("YouTube upload skipped (YT_CLIENT_ID/YT_CLIENT_SECRET/YT_REFRESH_TOKEN not set)")
         return "skipped"
+    if YOUTUBE_MANUAL_PAUSE and os.environ.get("YT_RESUME") != "1":
+        logger.info("YouTube upload paused by user request (Facebook/TikTok unaffected)")
+        return "paused_by_user"
     if os.environ.get("YT_DISABLE_PAUSE") != "1" and datetime.now(timezone.utc) < YOUTUBE_PAUSE_UNTIL_UTC:
         logger.info("YouTube upload paused until %s (72h cooldown; Facebook unaffected)", YOUTUBE_PAUSE_UNTIL_UTC.isoformat())
         return "paused_72h"

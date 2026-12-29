@@ -85,6 +85,24 @@ class YouTubePublisherTests(unittest.TestCase):
             self.assertEqual(mock_post.call_count, 2)
             self.assertEqual(mock_put.call_count, 1)
 
+    def test_manual_pause_blocks_upload_even_with_credentials(self) -> None:
+        story = _sample_story()
+        with (
+            patch.dict(
+                os.environ,
+                {
+                    "YT_CLIENT_ID": "client-id",
+                    "YT_CLIENT_SECRET": "client-secret",
+                    "YT_REFRESH_TOKEN": "refresh-token",
+                },
+                clear=True,
+            ),
+            patch("engine.youtube_publisher.publish_youtube_short") as mock_pub,
+        ):
+            result = publish_youtube_short_if_configured(Path("/tmp/nonexistent.mp4"), story)
+        self.assertEqual(result, "paused_by_user")
+        mock_pub.assert_not_called()
+
 
 if __name__ == "__main__":
     unittest.main()
