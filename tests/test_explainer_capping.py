@@ -80,6 +80,75 @@ class ExplainerCappingTests(unittest.TestCase):
         self.assertEqual(res, "c_123")
         self.assertIn("/122127376899370789/comments", mp.call_args.args[0])
 
+    def test_curated_pools_lru_and_dedup_no_false_collisions(self) -> None:
+        from datetime import datetime
+        from unittest.mock import MagicMock, patch
+        from zoneinfo import ZoneInfo
+        from engine.news_fetcher import is_duplicate_topic
+        from engine.pipeline import _fetch_posted_titles_cross_platform
+        from engine.slot_topics import (
+            get_curated_slot_episode,
+            get_evening_vs_topics,
+            get_midday_tool_topics,
+            get_night_qa_topics,
+        )
+
+        midday = get_midday_tool_topics()
+        evening = get_evening_vs_topics()
+        night = get_night_qa_topics()
+        self.assertGreaterEqual(len(midday), 10)
+        self.assertGreaterEqual(len(evening), 8)
+        self.assertGreaterEqual(len(night), 7)
+
+        # Every beat script across new curated pools must obey Reels length cap
+        for ep in midday + evening + night:
+            self.assertEqual(len(ep.beats), 5)
+            for b in ep.beats:
+                self.assertLessEqual(len(b.spoken_script), 215, f"{ep.title} [{b.beat_id}] too long: {len(b.spoken_script)}")
+
+        # Equal-budget "10,000 บาทเท่ากัน" sibling VS topics MUST NOT falsely collide
+        self.assertFalse(
+            is_duplicate_topic(
+                "งบ 10,000 บาทเท่ากัน: ซื้อทองแท่ง vs ออมทองออนไลน์ เลือกแบบไหนคุ้มกว่า?",
+                ["งบ 10,000 บาทเท่ากัน: โปะหนี้บัตรเครดิต vs เก็บเงินสำรองฉุกเฉิน"],
+            )
+        )
+        # Exact same topic MUST still be flagged duplicate
+        self.assertTrue(
+            is_duplicate_topic(
+                midday[0].title,
+                [midday[0].title],
+            )
+        )
+
+        # Even when EVERY topic in midday_tool appears in posted_titles, LRU picks the OLDEST one (last in newest-first list)
+        tz = ZoneInfo("Asia/Bangkok")
+        now = datetime(2026, 12, 29, 12, 15, tzinfo=tz)
+        all_midday_newest_first = [ep.title for ep in midday]
+        oldest_expected = midday[-1].title
+        picked = get_curated_slot_episode("midday_tool", now_bkk=now, posted_titles=all_midday_newest_first)
+        self.assertIsNotNone(picked)
+        self.assertEqual(picked.title, oldest_expected)
+
+        # evening_news LRU stays strictly inside evening_vs pool
+        all_evening_newest_first = [ep.title for ep in evening]
+        picked_ev = get_curated_slot_episode("evening_news", now_bkk=now, posted_titles=all_evening_newest_first)
+        self.assertIsNotNone(picked_ev)
+        self.assertEqual(picked_ev.title, evening[-1].title)
+
+        # _fetch_posted_titles_cross_platform ignores unposted Newsroom drafts
+        fake_resp = MagicMock(ok=True)
+        fake_resp.json.return_value = {
+            "items": [
+                {"title": "ข่าวดราฟต์ยังไม่โพสต์", "status": "script_ready", "postUrl": ""},
+                {"title": "ข่าวโพสต์จริงแล้ว", "status": "published", "postUrl": "https://fb.com/123"},
+            ]
+        }
+        with patch("requests.get", return_value=fake_resp):
+            titles = _fetch_posted_titles_cross_platform("https://example.workers.dev", "")
+        self.assertIn("ข่าวโพสต์จริงแล้ว", titles)
+        self.assertNotIn("ข่าวดราฟต์ยังไม่โพสต์", titles)
+
 
 if __name__ == "__main__":
     unittest.main()

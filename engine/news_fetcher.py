@@ -368,28 +368,81 @@ def fetch_news_from_rss(rss_url: str, source_name: str, category: str, timeout: 
     return items
 
 
+_DEDUP_STOPWORDS = {
+    "งบ",
+    "บาท",
+    "เท่ากัน",
+    "แบบไหน",
+    "คุ้มกว่า",
+    "คุ้ม",
+    "กว่า",
+    "อันไหน",
+    "ต่างกัน",
+    "ตรงไหน",
+    "เลือก",
+    "vs",
+    "ปี",
+    "เดือน",
+    "วัน",
+    "ละ",
+    "กี่",
+    "ได้",
+    "ใน",
+    "ยุคนี้",
+    "คิดให้คุ้ม",
+    "ข่าว",
+    "ด่วน",
+    "วันนี้",
+    "ล่าสุด",
+    "สรุป",
+    "เจาะ",
+    "ที่",
+    "และ",
+    "หรือ",
+    "กับ",
+    "ของ",
+    "คนไทย",
+    "จริง",
+    "ไหม",
+}
+
+
+def _extract_dedup_features(title: str) -> tuple[str, set[str], set[str]]:
+    """Extracts normalized prefix key, non-numeric Thai/Latin tokens, and multi-digit numbers."""
+    norm = _normalize_title_key(title)
+    num_clean = re.sub(r"(?<=\d),(?=\d)", "", title.lower())
+    nums = {n for n in re.findall(r"\d+(?:\.\d+)?", num_clean) if len(n.replace(".", "")) >= 2}
+    text_only = re.sub(r"\d+(?:\.\d+)?", " ", num_clean)
+    # Strip boilerplate VS frame phrases so equal-budget siblings ("งบ 10,000 บาทเท่ากัน: A vs B") don't collide
+    tokens: set[str] = set()
+    for raw in re.findall(r"[ก-๙a-z]{2,}", text_only):
+        tok = raw
+        for boiler in ("บาทเท่ากัน", "เดือนเท่ากัน", "เลือกแบบไหนคุ้มกว่า", "อันไหนคุ้มกว่า", "แบบไหนคุ้มกว่า", "ต่างกันตรงไหน", "ใครชนะ"):
+            tok = tok.replace(boiler, "")
+        tok = tok.strip()
+        if len(tok) >= 2 and tok not in _DEDUP_STOPWORDS:
+            tokens.add(tok)
+    return norm, tokens, nums
+
+
 def is_duplicate_topic(candidate_title: str, posted_titles: list[str] | set[str]) -> bool:
-    """Checks both prefix similarity and shared Thai/numeric keyword overlap to prevent repeat posts."""
-    cand_norm = _normalize_title_key(candidate_title)
+    """Checks prefix similarity and meaningful non-stopword Thai/numeric overlap to prevent repeat posts."""
+    cand_norm, cand_tokens, cand_nums = _extract_dedup_features(candidate_title)
     if not cand_norm:
         return False
-    cand_tokens = set(re.findall(r"[ก-๙a-z0-9]{2,}", candidate_title.lower()))
-    cand_nums = set(re.findall(r"\d[\d,\.]*", candidate_title))
 
     for prev in posted_titles:
-        prev_norm = _normalize_title_key(prev)
+        prev_norm, prev_tokens, prev_nums = _extract_dedup_features(prev)
         if not prev_norm:
             continue
         if cand_norm[:28] == prev_norm[:28] or cand_norm in prev_norm or prev_norm in cand_norm:
             return True
-        prev_tokens = set(re.findall(r"[ก-๙a-z0-9]{2,}", prev.lower()))
         if cand_tokens and prev_tokens:
-            overlap = len(cand_tokens & prev_tokens) / max(1, min(len(cand_tokens), len(prev_tokens)))
-            if overlap >= 0.58:
+            shared = cand_tokens & prev_tokens
+            overlap = len(shared) / max(1, min(len(cand_tokens), len(prev_tokens)))
+            if overlap >= 0.65:
                 return True
-            # Same exact key numbers + 2+ shared keywords usually means the same recurring Q&A/news story
-            prev_nums = set(re.findall(r"\d[\d,\.]*", prev))
-            if cand_nums and (cand_nums & prev_nums) and len(cand_tokens & prev_tokens) >= 2:
+            if cand_nums and (cand_nums & prev_nums) and len(shared) >= 2 and overlap >= 0.50:
                 return True
     return False
 

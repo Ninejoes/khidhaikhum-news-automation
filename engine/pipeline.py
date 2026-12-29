@@ -122,6 +122,14 @@ def _fetch_posted_titles_cross_platform(newsroom_url: str, siwc_token: str) -> l
             if resp.ok:
                 rows = resp.json() if isinstance(resp.json(), list) else (resp.json().get("items") or [])
                 for row in rows[:30]:
+                    # Only treat ACTUALLY published Newsroom items as posted (never drafts/unposted queue items)
+                    is_published = (
+                        bool(str(row.get("postUrl") or "").strip())
+                        or bool(str(row.get("publishedAt") or "").strip())
+                        or str(row.get("status") or "").strip().lower() == "published"
+                    )
+                    if not is_published:
+                        continue
                     t = str(row.get("title", "")).strip()
                     if t:
                         titles.append(t)
@@ -169,8 +177,10 @@ def run_explainer_pipeline(
             topic = generate_explainer_topic(topic_prompt, api_key=gemini_key)
         else:
             news_item_dict = None
-            # Step A: Query Newsroom D1 queue first (if unposted & not duplicate on FB)
-            if newsroom_url and auto_secret:
+            is_curated_slot = slot_kind in ("midday_tool", "evening_news", "night_qa")
+            # Step A: Query Newsroom D1 queue when explicit item_id is given OR during news-digest slots (07:30 morning_news).
+            # Curated slots (12:15 midday_tool, 19:30 evening_news SEO VS, 21:00 night_qa) stay strictly on-brand unless item_id is forced.
+            if newsroom_url and auto_secret and (item_id or not is_curated_slot):
                 logger.info("Checking Newsroom D1 queue for eligible news story...")
                 try:
                     eligible = fetch_eligible_newsroom_item(
@@ -192,22 +202,23 @@ def run_explainer_pipeline(
                 except Exception as d1_err:
                     logger.warning("Failed querying Newsroom queue: %s", d1_err)
 
-            # Step B: Targeted slot strategy:
+            # Step B: Targeted 6-slot strategy:
             # - 07:30 (morning_news): Bundle 3 real economy stories + professional forecast
-            # - 12:15 (midday_tool): Real-math tools + viewer question
-            # - 19:30 / 21:00 (evening_news / night_qa): SEO equal-budget VS comparisons + follow/choice CTA
+            # - 12:15 (midday_tool): Real-math calculator tools + viewer question (LRU rotation — never leak to unrelated RSS!)
+            # - 19:30 (evening_news): SEO equal-budget VS comparisons + choice question & follow CTA (LRU rotation)
+            # - 21:00 (night_qa): Personal finance Q&A / VS math + viewer question & follow CTA (LRU rotation)
             curated_priority = (
                 get_curated_slot_episode(slot_kind, posted_titles=posted_titles)
-                if slot_kind in ("midday_tool", "evening_news", "night_qa") and not news_item_dict
+                if is_curated_slot and not news_item_dict
                 else None
             )
-            if curated_priority and not is_duplicate_topic(curated_priority.title, posted_titles):
+            if curated_priority:
                 topic = curated_priority
                 evening_digest_items = []
-                logger.info("Selected curated slot [%s]: %s", slot_kind, topic.title[:50])
+                logger.info("Selected curated slot [%s]: %s", slot_kind, topic.title[:60])
             else:
                 evening_digest_items = []
-                is_digest_slot = slot_kind in ("morning_news", "evening_news")
+                is_digest_slot = slot_kind == "morning_news"
                 if not news_item_dict or is_digest_slot:
                     logger.info("Ranking live news [%s]...", slot_kind)
                     try:
