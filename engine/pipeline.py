@@ -58,6 +58,68 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(me
 logger = logging.getLogger(__name__)
 
 
+
+def _prepare_discussion(item, history, publishing):
+    """Compare final titles before TTS. Avoid repeating a closing prompt on nearby posts."""
+    import re
+    import unicodedata
+    from dataclasses import replace
+    from difflib import SequenceMatcher
+
+    def key(value):
+        value = unicodedata.normalize("NFKC", str(value or "")).casefold()
+        value = re.sub(r"(?<=\d),(?=\d{3}\b)", "", value)
+        value = re.sub(r"(?<!\d)\.|\.(?!\d)", "", value)
+        return "".join(c for c in value if unicodedata.category(c)[0] in "LMN" or c in "+-−×÷%/=.")
+
+    title = key(item.title)
+    previous = list(dict.fromkeys(key(t) for t in history if t))
+    if publishing:
+        for old in previous:
+            if not old:
+                continue
+            same_values = re.findall(r"\d+|[+−×÷%/=.-]", title) == re.findall(r"\d+|[+−×÷%/=.-]", old)
+            if title == old or (same_values and min(len(title), len(old)) >= 18 and
+                                SequenceMatcher(None, title, old, autojunk=False).ratio() >= 0.94):
+                print("Skipped duplicate before rendering:", item.title)
+                raise SystemExit(0)
+
+    def clean(value):
+        value = re.sub(r"\s*\(?พิมพ์(?:คำว่า)?\s*['“\"]?สาธุ[^)\n]*\)?", "", str(value or ""))
+        return re.sub(r"(?:กดลิงก์|ดูลิงก์|ลิงก์[^\n]{0,25})ในคอมเมนต์แรก[^\n]*|(?:ลอง)?พิมพ์(?:ตอบ|คุยกัน|ความเห็น|มุมมอง)[^\n]*|กดติดตาม[^\n]*", "", value).strip()
+
+    caption = clean(item.caption) or item.summary or item.title
+    beats = list(item.beats)
+    if not beats:
+        raise ValueError("Empty video script")
+    last = beats[-1]
+    closing = clean(last.spoken_script) or item.summary or item.title
+    prompts = {"น้ำมัน|เดินทาง":"ถ้าต้องลดค่าเดินทาง คุณจะปรับอะไรเป็นอย่างแรก?","ค่าไฟ|ไฟฟ้า":"ที่บ้านคุณลดค่าไฟได้จริงจากการปรับอะไรบ้าง?","ดอกเบี้ย|ผ่อน|กู้":"ถ้าต้องเลือกระหว่างค่างวดต่ำกับดอกเบี้ยรวมน้อย คุณจะเทียบอะไรบ้าง?","ทองคำ|ราคาทอง":"เวลาเทียบราคาทอง คุณดูค่าใช้จ่ายส่วนไหนเพิ่มอีกบ้าง?",".*":"คนกลุ่มไหนจะรู้สึกถึงผลกระทบนี้ก่อน เพราะอะไร?"}
+    focus = next(q for pattern, q in prompts.items() if re.search(pattern, item.title))
+    choices = [focus, "ถ้าต้องปรับแผนรายเดือน คุณจะเริ่มดูค่าใช้จ่ายส่วนไหน?", "ก่อนตัดสินใจ คุณอยากเห็นตัวเลขอะไรเพิ่มอีก?", ""]
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+    now = datetime.now(ZoneInfo("Asia/Bangkok"))
+    slots = [450,735,930,1170]
+    slot = min(range(len(slots)), key=lambda n: abs(slots[n] - now.hour * 60 - now.minute))
+    question = choices[(now.toordinal() + slot) % len(choices)]
+    if any(mark in closing for mark in ("?", "？", "ไหม", "หรือเปล่า", "อย่างไรบ้าง", "ยังไงบ้าง")) or re.search(r"บทสวด|คาถา|อธิษฐาน", item.title + str(getattr(item, "category", ""))):
+        question = ""
+    if question and key(question) not in key(caption) and not caption.rstrip().endswith(("?", "？")):
+        if len(closing) + len(question) < 180:
+            closing += " " + question
+        body, sep, tags = caption.partition("\n#")
+        caption = body.rstrip() + "\n\n" + question + ("\n\n#" + tags if sep else "")
+    fields = {"spoken_script": closing}
+    for field in ("headline", "bullet", "tag"):
+        if hasattr(last, field):
+            fields[field] = clean(getattr(last, field))
+    if hasattr(last, "highlight_lines") and last.highlight_lines:
+        fields["highlight_lines"] = [text for line in last.highlight_lines if (text := clean(line))]
+    beats[-1] = replace(last, **fields)
+    return replace(item, caption=caption, beats=beats)
+
+
 def _publish_video_channels(
     video_path: Path,
     story: ProcessedStory,
@@ -296,6 +358,7 @@ def run_explainer_pipeline(
                     slot_topic = get_scheduled_slot_topic()
                     topic = generate_explainer_topic(slot_topic, api_key=gemini_key)
 
+        topic = _prepare_discussion(topic, posted_titles, publish)
         logger.info("Topic ready: %s (%d beats)", topic.title, len(topic.beats))
 
         # Stage 1b: Curate 4 distinct rights-cleared editorial photos matching exact story subject
