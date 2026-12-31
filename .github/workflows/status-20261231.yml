@@ -1,0 +1,47 @@
+name: Video status 2026-12-31
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/status-20261231.yml']
+permissions: {}
+jobs:
+  report:
+    if: github.actor == 'Ninejoes' && github.run_attempt == 1 && startsWith(github.event.head_commit.message, 'Send video operations summary 20261231')
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Send one video operations summary
+        env:
+          BOT: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          CHAT: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: |
+          python3 - <<'PY'
+          import os, json, urllib.request
+          text = '''สรุปวิดีโออัตโนมัติ • 31 ธ.ค. 2569 (เวลาไทย)
+          5 เพจตั้งไว้ 16 รอบต่อวัน ทั้งหมดเป็นวิดีโอ จำนวนนี้คือตาราง ไม่ใช่ยอดสำเร็จ
+
+          ❌ ครูแก้ว 15:30 หยุดก่อนเรนเดอร์ Gemini หมดเวลา 30 วินาที ครั้งที่สอง HTTP 503 และไม่มีบทสำรองที่ไม่ซ้ำ จึงไม่ได้ส่งไป Facebook
+          แก้แล้วบน main เพิ่มโจทย์คูณ หาร เงินทอน ออฟไลน์ ทดสอบ 720 หัวข้อไม่ซ้ำ ยังไม่ยืนยันการเผยแพร่หลังแก้ ไม่ได้โพสต์ชดเชย
+          https://github.com/Ninejoes/krukeaw-automation/actions/runs/52931692092
+
+          ✅ รอบที่พบหลักฐานส่งวิดีโอ
+          AI Daily Lab 16:00 • 53.7 วินาที
+          https://www.facebook.com/122116612269564709
+          คิดให้คุ้ม 15:30 • 110.7 วินาที
+          https://www.facebook.com/122130235917370789
+          ลิขิตฟ้า • คลิปส่งท้ายปี
+          https://www.youtube.com/shorts/Bp9b7226hTE
+          เงาร้อยเรื่อง • ตั้งรอบ 21:10 ยังไม่ยืนยันผลรอบนี้
+
+          ปรับภาพและจังหวะทั้ง 5 เพจ แยกข่าวกับการ์ตูน หมุนกระดานสอนและภาพดูดวง แยกตารางเทียบเงินกับคำเตือน ตัดลิงก์โปรโมตซ้ำท้าย YouTube ทดสอบส่วนประกอบแล้ว ยังไม่ได้ตรวจคลิปเต็มหลังเปลี่ยนเทมเพลต'''
+          bot,chat=os.environ['BOT'],os.environ['CHAT']
+          if not bot or not chat: raise SystemExit('Telegram configuration missing')
+          try:
+              req=urllib.request.Request('https://api.telegram.org/bot'+bot+'/sendMessage',data=json.dumps(dict(chat_id=chat,text=text,disable_web_page_preview=True)).encode(),headers={'Content-Type':'application/json'})
+              with urllib.request.urlopen(req,timeout=25) as res:
+                  reply=json.load(res)
+          except Exception:
+              raise SystemExit('Telegram request failed') from None
+          if not reply.get('ok') or not reply.get('result',{}).get('message_id'): raise SystemExit('Unconfirmed response')
+          print('Telegram accepted summary')
+          PY
