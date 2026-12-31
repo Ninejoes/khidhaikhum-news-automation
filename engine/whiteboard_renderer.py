@@ -1122,6 +1122,23 @@ html, body {{
   background: #2A211B; color: #FFFDF8; font-family: 'SubBold', sans-serif; font-size: 32px;
   padding: 14px 34px; border-radius: 999px; box-shadow: 0 8px 20px rgba(42,33,27,0.20);
 }}
+
+.stage {{background:linear-gradient(115deg,#f4f8f5 0 82%,#d7eee8 82%);border-top:18px solid #007968}}
+.stage .paper-texture,#stylus,.cover-footer-pill {{display:none!important}}
+.stage .canvas-page {{transform:scale(.89);transform-origin:32% 12%}}
+.stage .brand-watermark {{left:82px;top:66px;color:#005b51;font:36px 'SubBold';text-align:left;opacity:1}}
+.stage .el-hand-title {{font-family:'SubBold';color:#102843}}
+.stage .subtitle-wrap {{bottom:391px;left:84px;right:180px}}
+.stage .subtitle-pill {{background:#09253b;color:white;border:0;border-left:9px solid #16c695;border-radius:4px;box-shadow:none}}
+#coverOverlay {{background:linear-gradient(145deg,#071d34 48%,#064f50)!important;padding:190px 162px 400px 90px;align-items:flex-start;overflow:hidden}}
+#coverOverlay .cover-ribbon {{background:transparent!important;color:#80ffcd;border:0;border-left:10px solid #64e8ba;border-radius:0;box-shadow:none}}
+#coverOverlay .cover-box {{background:none;border:0;box-shadow:none;text-align:left;align-items:flex-start;padding:20px 0}}
+#coverOverlay .cover-main-title {{font-family:'SubBold';color:white;line-height:1.32;overflow-wrap:anywhere}}
+#coverOverlay .cover-hook-pill {{font-size:44px;color:#89ffd9!important;background:none!important;border:0;box-shadow:none;padding:0}}
+#coverOverlay .cover-photo-img {{border:0;border-radius:0 90px 0 0;box-shadow:-12px 12px 0 #6bfbd5}}
+#coverOverlay .cover-visual-row {{max-height:415px;justify-content:space-around}}
+#coverOverlay .cover-icon-wrap {{background:#e9fff8;border-radius:28px}}
+#coverOverlay .cover-mascot {{max-width:255px;max-height:340px;object-fit:contain}}
 </style>
 </head>
 <body>
