@@ -36,7 +36,6 @@ from engine.caption_notifier import notify_published_caption
 from engine.meta_publisher import (
     ensure_publish_sources,
     fetch_eligible_newsroom_item,
-    post_facebook_first_comment,
     publish_photo_post_meta,
     publish_reel,
 )
@@ -70,9 +69,6 @@ def _publish_video_channels(
     try:
         post_url = publish_reel(video_path, story, photos)
         logger.info("Facebook publish result: %s", post_url)
-        fb_token = os.environ.get("FB_PAGE_TOKEN", "").strip()
-        if fb_token and str(post_url).startswith("http"):
-            post_facebook_first_comment(post_url, fb_token)
     except Exception as exc:
         fb_error = exc
 
@@ -534,12 +530,20 @@ def run_explainer_pipeline(
             if active_item_id:
                 story_metadata["item_id"] = active_item_id
 
+            # Preserve source notes and credits, remove standalone promotional lines.
+            copy_lines = [line.strip() for line in (topic.caption or "").splitlines()
+                          if line.strip() and not line.lstrip().startswith(("🔗", "💬", "🔔", "กดติดตาม"))]
+            lead = "\n".join(dict.fromkeys(copy_lines)) or topic.title
+            if topic.summary and topic.summary.strip() not in lead:
+                lead += "\n\n" + topic.summary.strip()
+            if news_source_name and news_source_name not in lead and news_source_name != "คิดให้คุ้ม (Original Explainer)":
+                lead += "\n\nแหล่งข้อมูลประกอบ • " + news_source_name
             explainer_story = ProcessedStory(
                 title=topic.title,
                 category=topic.category,
                 summary=topic.summary,
                 script=" ".join(b.spoken_script for b in topic.beats),
-                caption=topic.caption,
+                caption=lead,
                 scenes=[],
                 source_name=news_source_name,
                 source_url=news_source_url,
@@ -764,24 +768,15 @@ def run_photo_post_pipeline(
         bullet_lines = "\n".join(f"• {b}" for b in bullets)
         from engine.explainer_script_generator import _infer_seo_hashtags
 
-        tags_str = " ".join(_infer_seo_hashtags(topic.title, topic.summary)[:5])
-        if not topic_prompt and is_afternoon_photo:
-            cta_line = (
-                "⚠️ ใครเคยเจอเหตุการณ์แบบนี้ หรือมีวิธีระวังตัวดีๆ คอมเมนต์มาเตือนเพื่อนๆ กันได้เลยครับ!"
-                if is_warn_photo
-                else "💬 คุณคิดยังไงกับข่าวนี้? คอมเมนต์แลกเปลี่ยนมุมมองกันได้เลยครับ!"
-            )
-            header_icon = "⚠️" if is_warn_photo else "🔥"
-        else:
-            cta_line = "🔗 อยากคำนวณตัวเลขของคุณเอง กดลิงก์เว็บในคอมเมนต์แรกได้เลยครับ 👇\n💬 คุณมองแนวโน้มเศรษฐกิจรอบนี้ยังไง? คอมเมนต์คุยกันได้เลยครับ!"
-            header_icon = "📈"
-        caption_parts = [
-            f"{header_icon}【{topic.title.strip()}】",
-            topic.summary.strip(),
-            f"📌 สรุปประเด็นสำคัญ:\n{bullet_lines}",
-            f"{cta_line}\nที่มา: {source_name}",
-            tags_str,
-        ]
+        tags_str = " ".join(_infer_seo_hashtags(topic.title, topic.summary)[:3])
+        warning = not topic_prompt and is_afternoon_photo and is_warn_photo
+        section = "จุดที่ควรระวัง" if warning else "ประเด็นที่กระทบคนอ่าน"
+        caption_parts = [topic.title.strip(), topic.summary.strip()]
+        if bullet_lines:
+            caption_parts.append(f"{section}\n{bullet_lines}")
+        if source_name:
+            caption_parts.append(f"ที่มา • {source_name}")
+        caption_parts.append(tags_str)
         if curated:
             caption_parts.append(f"เครดิตภาพ: {curated.credit} ({curated.license_name})")
         caption = "\n\n".join(p for p in caption_parts if p).strip()
@@ -793,8 +788,6 @@ def run_photo_post_pipeline(
             if not page_id or not page_token:
                 raise RuntimeError("FB_PAGE_ID and FB_PAGE_TOKEN are required for photo-post publish.")
             post_url = publish_photo_post_meta(final_output, caption, page_id, page_token)
-            if str(post_url).startswith("http"):
-                post_facebook_first_comment(post_url, page_token)
             try:
                 photo_story = ProcessedStory(
                     title=topic.title,
