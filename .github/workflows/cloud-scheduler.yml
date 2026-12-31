@@ -39,14 +39,12 @@ jobs:
           bkk_now = now + datetime.timedelta(hours=7)
           print(f"[Cloud Scheduler] Current Bangkok time: {bkk_now.strftime('%Y-%m-%d %H:%M:%S')} ICT")
 
-          # Target daily UTC slots: 07:30, 10:00 (photo-post), 12:15, 15:30 (photo-post), 19:30, 21:00 Bangkok (UTC+7)
+          # Bangkok ICT 07:30, 12:15, 15:30, 19:30
           slot_specs_utc = [
               (0, 30, "whiteboard-explainer"),
-              (3, 0, "photo-post"),
               (5, 15, "whiteboard-explainer"),
               (8, 30, "photo-post"),
               (12, 30, "whiteboard-explainer"),
-              (14, 0, "whiteboard-explainer"),
           ]
 
           candidates = []
