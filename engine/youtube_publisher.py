@@ -105,8 +105,6 @@ def build_youtube_metadata(
     if not _is_longform_landscape(story) and "#shorts" not in body_source.lower():
         desc_lines.append("")
         desc_lines.append("#Shorts")
-    if "คิดให้คุ้ม.online" not in body_source and "xn--42ca1cxc6bwc5a4frcc" not in body_source:
-        desc_lines.append("🔗 คำนวณตัวเลขของคุณเอง: https://xn--42ca1cxc6bwc5a4frcc.online/")
     description = "\n".join(desc_lines).strip()
     if len(description) > 4900:
         description = description[:4897].rstrip() + "..."
