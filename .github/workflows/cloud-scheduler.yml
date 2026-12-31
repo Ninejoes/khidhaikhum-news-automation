@@ -39,13 +39,13 @@ jobs:
           bkk_now = now + datetime.timedelta(hours=7)
           print(f"[Cloud Scheduler] Current Bangkok time: {bkk_now.strftime('%Y-%m-%d %H:%M:%S')} ICT")
 
-          # Anti-spam staggered Bangkok ICT slots: 07:53, 11:46, 15:18, 17:48 (+ daily deterministic jitter ±4m)
+          # SEO-timed anti-spam Bangkok ICT slots: 07:18, 12:19, 17:44 (+ daily deterministic jitter ±4m)
+          # Aligned to Thailand economy/finance peaks (morning news, lunch break, commute-home recap)!
           import hashlib
           slot_specs_utc = [
-              (0, 53, "whiteboard-explainer"),   # 07:53 ICT
-              (4, 46, "whiteboard-explainer"),   # 11:46 ICT
-              (8, 18, "whiteboard-explainer"),   # 15:18 ICT
-              (10, 48, "whiteboard-explainer"),  # 17:48 ICT
+              (0, 18, "whiteboard-explainer"),   # 07:18 ICT — morning economy/gold/oil news wave
+              (5, 19, "whiteboard-explainer"),   # 12:19 ICT — lunch money-saving breakdown
+              (10, 44, "whiteboard-explainer"),  # 17:44 ICT — commute-home policy & cost recap
           ]
 
           candidates = []

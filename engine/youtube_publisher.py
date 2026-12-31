@@ -60,6 +60,10 @@ def _extract_tags(story: ProcessedStory, max_total_chars: int = 420) -> list[str
         "วางแผนการเงิน",
         "ความรู้การเงิน",
         "ข่าวเศรษฐกิจ",
+        "ฉลาดใช้เงิน",
+        "ออมเงิน",
+        "เศรษฐกิจไทย",
+        "วางแผนภาษี",
     ]
     if not _is_longform_landscape(story):
         base_tags.insert(0, "Shorts")
