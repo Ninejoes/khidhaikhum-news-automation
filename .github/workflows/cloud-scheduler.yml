@@ -39,19 +39,22 @@ jobs:
           bkk_now = now + datetime.timedelta(hours=7)
           print(f"[Cloud Scheduler] Current Bangkok time: {bkk_now.strftime('%Y-%m-%d %H:%M:%S')} ICT")
 
-          # Bangkok ICT 07:30, 12:15, 15:30, 19:30
+          # Anti-spam staggered Bangkok ICT slots: 07:53, 11:46, 15:18, 17:48 (+ daily deterministic jitter ±4m)
+          import hashlib
           slot_specs_utc = [
-              (0, 30, "whiteboard-explainer"),
-              (5, 15, "whiteboard-explainer"),
-              (8, 30, "whiteboard-explainer"),
-              (12, 30, "whiteboard-explainer"),
+              (0, 53, "whiteboard-explainer"),   # 07:53 ICT
+              (4, 46, "whiteboard-explainer"),   # 11:46 ICT
+              (8, 18, "whiteboard-explainer"),   # 15:18 ICT
+              (10, 48, "whiteboard-explainer"),  # 17:48 ICT
           ]
 
           candidates = []
           for day_offset in (0, 1):
               base_date = (now + datetime.timedelta(days=day_offset)).date()
               for h, m, mode in slot_specs_utc:
-                  dt = datetime.datetime(base_date.year, base_date.month, base_date.day, h, m, 0, tzinfo=datetime.timezone.utc)
+                  jseed = int(hashlib.sha256(f"khidhaikhum|{base_date.isoformat()}|{h}:{m}".encode()).hexdigest()[:6], 16)
+                  jitter_m = (jseed % 9) - 4  # -4..+4 min daily jitter
+                  dt = datetime.datetime(base_date.year, base_date.month, base_date.day, h, m, 0, tzinfo=datetime.timezone.utc) + datetime.timedelta(minutes=jitter_m)
                   # Only pick slots that are at least 45 seconds in the future
                   if (dt - now).total_seconds() > 45:
                       candidates.append((dt, mode))

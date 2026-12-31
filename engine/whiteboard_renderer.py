@@ -51,29 +51,29 @@ HIGHLIGHT_ORANGE = "#F28B50"
 ACCENT_RED = "#D94F3D"
 
 KHIDHAIKHUM_SLOT_THEMES: dict[str, dict[str, str]] = {
-    "07:30": {  # สรุปข่าวเช้าการเงิน — Dot-Grid Paper, Mascot LEFT, Left-Aligned Cover
-        "paper": "#FBF4E4",
-        "paper_edge": "rgba(242,216,162,0.58)",
-        "dot": "rgba(180,83,9,0.20)",
-        "ribbon": "#B45309",
-        "accent": "#D97706",
-        "hl": "#FDE047",
-        "cover_bg": "linear-gradient(165deg, #FFF8E7 0%, #FDE68A 100%)",
-        "border": "#78350F",
+    "07:53": {  # Newsroom Yellow-Highlighter Morning Brief (matching Image 2!)
+        "paper": "#0F172A",
+        "paper_edge": "rgba(15,23,42,0.88)",
+        "dot": "rgba(56,189,248,0.16)",
+        "ribbon": "#FFE600",
+        "accent": "#38BDF8",
+        "hl": "#FFE600",
+        "cover_bg": "linear-gradient(165deg, #0B1220 0%, #1E293B 60%, #0F172A 100%)",
+        "border": "#FFE600",
         "label": "ข่าวเช้าการเงิน",
-        "layout": "morning_left",
-        "texture": "radial-gradient(rgba(180,83,9,0.22) 1.6px, transparent 1.6px); background-size: 26px 26px;",
+        "layout": "newsroom_yellow",
+        "texture": "radial-gradient(rgba(56,189,248,0.14) 1.4px, transparent 1.4px); background-size: 28px 28px;",
         "mascot_css": "left: 65px; right: auto; bottom: 430px; width: 370px; height: 370px; transform: scaleX(-1);",
         "cover_row_css": "flex-direction: row-reverse;",
-        "watermark_css": "text-align: left; padding-left: 72px;",
+        "watermark_css": "text-align: left; padding-left: 72px; color: #38BDF8;",
     },
-    "12:15": {  # เครื่องมือเว็บ คิดให้คุ้ม.online — Graph/Ledger Grid, Mascot RIGHT
+    "11:46": {  # เครื่องมือเว็บ คิดให้คุ้ม.online — Graph/Ledger Grid, Mascot RIGHT
         "paper": "#EEF7F4",
         "paper_edge": "rgba(176,226,214,0.56)",
         "dot": "rgba(15,118,110,0.16)",
         "ribbon": "#0F766E",
         "accent": "#0D9488",
-        "hl": "#99F6E4",
+        "hl": "#FFE600",
         "cover_bg": "linear-gradient(165deg, #ECFEFF 0%, #A7F3D0 100%)",
         "border": "#115E59",
         "label": "ตัวเลขจริง & เครื่องมือฟรี",
@@ -83,32 +83,32 @@ KHIDHAIKHUM_SLOT_THEMES: dict[str, dict[str, str]] = {
         "cover_row_css": "flex-direction: row;",
         "watermark_css": "text-align: center;",
     },
-    "19:30": {  # วิเคราะห์ข่าวเศรษฐกิจค่ำ — Horizontal Ruled Notebook, Mascot TOP-RIGHT Compact
+    "15:18": {  # Afternoon Receipt Breakdown — Crisp Slate + Yellow Highlight
         "paper": "#F1F5F9",
         "paper_edge": "rgba(191,210,235,0.58)",
         "dot": "rgba(30,58,138,0.16)",
         "ribbon": "#1E3A8A",
         "accent": "#2563EB",
-        "hl": "#BFDBFE",
-        "cover_bg": "linear-gradient(165deg, #EFF6FF 0%, #BFDBFE 100%)",
-        "border": "#1E3A8A",
-        "label": "เจาะลึกเศรษฐกิจค่ำ",
-        "layout": "editorial_ruled",
+        "hl": "#FFE600",
+        "cover_bg": "linear-gradient(165deg, #1E293B 0%, #0F172A 100%)",
+        "border": "#FFE600",
+        "label": "เทียบตัวเลขชัดๆ",
+        "layout": "receipt_editorial",
         "texture": "repeating-linear-gradient(to bottom, transparent 0px, transparent 46px, rgba(30,58,138,0.13) 47px);",
         "mascot_css": "right: 52px; left: auto; top: 108px; bottom: auto; width: 255px; height: 255px;",
         "cover_row_css": "flex-direction: row-reverse;",
         "watermark_css": "text-align: right; padding-right: 72px;",
     },
-    "21:00": {  # ถาม-ตอบการเงินก่อนนอน — Clean Dusk Margin, Mascot CENTERED Bottom
+    "17:48": {  # Evening Commute Financial Takeaway — Clean Slate Dusk
         "paper": "#F5F1FA",
         "paper_edge": "rgba(212,196,242,0.58)",
         "dot": "rgba(109,40,217,0.14)",
         "ribbon": "#6D28D9",
         "accent": "#7C3AED",
-        "hl": "#DDD6FE",
-        "cover_bg": "linear-gradient(165deg, #F5F3FF 0%, #DDD6FE 100%)",
-        "border": "#4C1D95",
-        "label": "Q&A การเงินก่อนนอน",
+        "hl": "#FFE600",
+        "cover_bg": "linear-gradient(165deg, #0F172A 0%, #312E81 100%)",
+        "border": "#FFE600",
+        "label": "มุมคิดให้คุ้มหลังเลิกงาน",
         "layout": "qa_center",
         "texture": "linear-gradient(to right, rgba(109,40,217,0.22) 8px, transparent 8px); background-size: 100% 100%; background-position: 36px 0;",
         "mascot_css": "left: 50%; right: auto; bottom: 455px; width: 325px; height: 325px; transform: translateX(-50%);",
@@ -127,13 +127,13 @@ def resolve_khidhaikhum_slot_theme(slot_time: str | None = None) -> dict[str, st
         return KHIDHAIKHUM_SLOT_THEMES[st]
     now = datetime.now(ZoneInfo("Asia/Bangkok"))
     mins = now.hour * 60 + now.minute
-    if mins < 10 * 60 + 30:
-        return KHIDHAIKHUM_SLOT_THEMES["07:30"]
+    if mins < 10 * 60:
+        return KHIDHAIKHUM_SLOT_THEMES["07:53"]
+    if mins < 13 * 60 + 30:
+        return KHIDHAIKHUM_SLOT_THEMES["11:46"]
     if mins < 16 * 60 + 30:
-        return KHIDHAIKHUM_SLOT_THEMES["12:15"]
-    if mins < 20 * 60 + 15:
-        return KHIDHAIKHUM_SLOT_THEMES["19:30"]
-    return KHIDHAIKHUM_SLOT_THEMES["21:00"]
+        return KHIDHAIKHUM_SLOT_THEMES["15:18"]
+    return KHIDHAIKHUM_SLOT_THEMES["17:48"]
 
 
 @dataclass
