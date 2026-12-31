@@ -25,6 +25,41 @@ logger = logging.getLogger(__name__)
 GRAPH_VERSION = "v27.0"
 
 
+def _facebook_link(video, post, token, fallback="published"):
+    """Read-only lookup after upload. Never retry publishing for a link error."""
+    from urllib.parse import urljoin, urlsplit
+    import re
+    video, post = str(video or ""), str(post or "")
+    ids = list(dict.fromkeys(x for x in (video, post) if re.fullmatch(r"[0-9]+(?:_[0-9]+)?", x)))
+    if token and ids:
+        for attempt in range(3):
+            for obj in ids:
+                try:
+                    result = requests.get(
+                        f"https://graph.facebook.com/{GRAPH_VERSION}/{obj}",
+                        params={"fields": "permalink_url"},
+                        headers={"Authorization": f"Bearer {token}"}, timeout=5,
+                    )
+                    link = result.json().get("permalink_url") if result.ok else None
+                    if not link:
+                        continue
+                    url = urljoin("https://www.facebook.com/", link)
+                    parsed = urlsplit(url)
+                    if parsed.scheme == "https" and parsed.hostname in ("facebook.com", "www.facebook.com", "m.facebook.com") and parsed.path.strip("/"):
+                        return url
+                except (requests.RequestException, ValueError, TypeError, AttributeError):
+                    logger.warning("Facebook permalink lookup unavailable")
+            if attempt < 2:
+                time.sleep(3)
+    logger.warning("Facebook permalink unconfirmed, using fallback")
+    if video.isdigit():
+        return f"https://www.facebook.com/watch/?v={video}"
+    if re.fullmatch(r"[0-9]+_[0-9]+", post):
+        page, item = post.split("_")
+        return f"https://www.facebook.com/{page}/posts/{item}"
+    return fallback
+
+
 def format_post_caption(story: ProcessedStory, photos: list[CuratedPhoto]) -> str:
     """Builds clean Facebook caption with proper editorial image credits and SEO hashtags."""
     base_caption = story.caption.strip()
@@ -217,9 +252,9 @@ def publish_direct_meta(
             )
         if not vr.ok:
             raise last_err
-        post_id = vr.json().get("id")
+        video_id = post_id = vr.json().get("id")
 
-    reel_url = f"https://www.facebook.com/{post_id}"
+    reel_url = _facebook_link(video_id, post_id, access_token)
     logger.info("Facebook accepted the Reel: %s", reel_url)
     return reel_url
 
@@ -595,7 +630,11 @@ def publish_via_newsroom(
         raise RuntimeError(f"Newsroom publish returned HTTP {resp.status_code}: {resp.text}")
 
     data = resp.json()
-    post_url = data.get("postUrl") or "https://www.facebook.com"
+    import re
+    post_url = data.get("postUrl") or "published"
+    match = re.fullmatch(r"https://(?:www[.])?facebook[.]com/([0-9]+(?:_[0-9]+)?)/?", post_url)
+    if match or post_url == "published":
+        post_url = _facebook_link(data.get("videoId"), match.group(1) if match else data.get("postId"), os.getenv("FB_PAGE_TOKEN"), post_url)
     logger.info("Newsroom accepted the Reel: %s", post_url)
     return post_url
 
