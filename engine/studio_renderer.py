@@ -106,11 +106,12 @@ def _b64_image_data_uri(path: Path) -> str:
 
 def _clean_text(text: str, limit: int = 120) -> str:
     clean = " ".join(str(text or "").split()).strip()
-    # Strip decorative emoji bullets so editorial typography stays razor-clean
-    clean = re.sub(r"^[•●▪▸►✓✔✅❌⚠📌💡🔥💰🏠🚗📊📈📉🧾⏳]\s*", "", clean).strip()
+    # Strip decorative emoji symbols anywhere so editorial typography stays razor-clean
+    clean = re.sub(r"[\U0001F300-\U0001FAFF\u2600-\u27BF]+", "", clean)
+    clean = re.sub(r"^[•●▪▸►\-–—]\s*", "", clean).strip()
+    clean = " ".join(clean.split())
     if len(clean) <= limit:
         return clean
-    # Avoid cutting mid-word at a space when possible
     trimmed = clean[: limit - 1]
     sp = trimmed.rfind(" ")
     if sp >= int(limit * 0.65):
@@ -132,8 +133,9 @@ def _pick_photo_for_beat(
     cache: dict[str, str],
 ) -> tuple[str, str]:
     """Returns ``(data_uri, source_label)`` for a full-bleed background photo, preferring variety."""
-    # 1. Explicit per-beat photo fetched by pipeline
-    if beat and getattr(beat, "photo_path", None):
+    # 1. Explicit per-beat photo fetched by pipeline (skip on receipt/summary so clean studio photos always frame cards!)
+    bid = str(getattr(beat, "beat_id", "") if beat else "").lower()
+    if beat and getattr(beat, "photo_path", None) and bid not in ("math", "checklist"):
         bp = Path(beat.photo_path)
         if bp.is_file():
             key = str(bp.resolve())
@@ -201,7 +203,7 @@ def _extract_highlight_phrase(beat: Any, fallback: str = "") -> str:
 
 
 def _parse_receipt_rows(beat: Any) -> list[tuple[str, str]]:
-    """Splits callouts/numbers into clean (label, value) receipt rows."""
+    """Splits callouts/numbers into clean (label, value) receipt rows without aggressive truncation."""
     rows: list[tuple[str, str]] = []
     for raw in (getattr(beat, "callouts", []) or [])[:4]:
         txt = _strip_lead_bullet(raw)
@@ -209,21 +211,21 @@ def _parse_receipt_rows(beat: Any) -> list[tuple[str, str]]:
             continue
         if ":" in txt:
             left, right = txt.split(":", 1)
-            rows.append((_clean_text(left, 26), _clean_text(right, 26)))
+            rows.append((_clean_text(left, 38), _clean_text(right, 34)))
         elif "→" in txt:
             left, right = txt.split("→", 1)
-            rows.append((_clean_text(left, 26), _clean_text(right, 26)))
+            rows.append((_clean_text(left, 38), _clean_text(right, 34)))
         elif "=" in txt:
             left, right = txt.split("=", 1)
-            rows.append((_clean_text(left, 26), _clean_text(right, 24)))
+            rows.append((_clean_text(left, 38), _clean_text(right, 34)))
         else:
             m = _NUMBER_RE.search(txt)
             if m:
                 val = m.group(1).strip()
                 lbl = txt.replace(val, "").strip(" ·-–—(),") or "รายการ"
-                rows.append((_clean_text(lbl, 24), _clean_text(val, 22)))
+                rows.append((_clean_text(lbl, 36), _clean_text(val, 28)))
             else:
-                rows.append((_clean_text(txt, 32), "✓"))
+                rows.append((_clean_text(txt, 46), "✓"))
     if not rows:
         sub = _strip_lead_bullet(getattr(beat, "subtitle", ""))
         m = _NUMBER_RE.search(sub)
@@ -604,38 +606,39 @@ html, body {{
 .rc-title {{ font-family: 'SubBold', sans-serif; font-size: 36px; text-align: center; color: #0B1220; margin-bottom: 16px; }}
 .rc-dash {{ border-top: 3px dashed #94A3B8; margin-bottom: 20px; }}
 .rc-row {{
-  display: flex; justify-content: space-between; align-items: baseline; gap: 20px;
-  padding: 14px 16px; font-family: 'SubMedium', sans-serif; font-size: 32px; color: #1E293B;
+  display: flex; justify-content: space-between; align-items: baseline; gap: 16px;
+  padding: 14px 14px; font-family: 'SubMedium', sans-serif; font-size: 27px; color: #1E293B;
   font-variant-numeric: tabular-nums; border-bottom: 1.5px solid #E2E8F0;
 }}
 .rc-row:last-child {{ border-bottom: none; }}
-.rc-lbl {{ flex: 1; }}
-.rc-val {{ font-family: 'SubBold', sans-serif; color: #0B1220; white-space: nowrap; }}
+.rc-lbl {{ flex: 1; line-height: 1.3; }}
+.rc-val {{ font-family: 'SubBold', sans-serif; color: #0B1220; text-align: right; max-width: 52%; line-height: 1.28; }}
 .rc-total {{
-  margin-top: 12px; background: #FFE600; border-radius: 6px; padding: 16px 20px;
-  font-family: 'SubBold', sans-serif; font-size: 36px; color: #0B1220;
+  margin-top: 12px; background: #FFE600; border-radius: 6px; padding: 15px 18px;
+  font-family: 'SubBold', sans-serif; font-size: 30px; color: #0B1220;
 }}
 
 /* Summary comparison sheet (Panel 4) */
 .summary-sheet {{
   margin-top: auto; width: 92%; max-width: 850px; align-self: center;
   background: #F8FAFC; color: #0F172A;
-  padding: 38px 36px 34px 36px; border-radius: 12px;
+  padding: 36px 34px 32px 34px; border-radius: 12px;
   transform: rotate(-1.7deg);
   box-shadow: 0 32px 68px rgba(0, 0, 0, 0.72);
 }}
-.sh-title {{ font-family: 'SubBold', sans-serif; font-size: 38px; color: #0B1220; margin-bottom: 14px; line-height: 1.24; }}
-.sh-line {{ height: 4px; background: #0B1220; margin-bottom: 18px; border-radius: 2px; }}
+.sh-title {{ font-family: 'SubBold', sans-serif; font-size: 34px; color: #0B1220; margin-bottom: 14px; line-height: 1.26; }}
+.sh-line {{ height: 4px; background: #0B1220; margin-bottom: 16px; border-radius: 2px; }}
 .sh-row {{
-  display: flex; justify-content: space-between; align-items: baseline; gap: 18px;
-  padding: 16px 18px; font-family: 'SubMedium', sans-serif; font-size: 32px; color: #1E293B;
+  display: flex; justify-content: space-between; align-items: baseline; gap: 16px;
+  padding: 15px 14px; font-family: 'SubMedium', sans-serif; font-size: 27px; color: #1E293B;
   border-bottom: 1.5px solid #CBD5E1; font-variant-numeric: tabular-nums;
 }}
 .sh-row:last-child {{ border-bottom: none; }}
-.sh-val {{ font-family: 'SubBold', sans-serif; color: #0B1220; white-space: nowrap; }}
+.sh-lbl {{ flex: 1; line-height: 1.3; }}
+.sh-val {{ font-family: 'SubBold', sans-serif; color: #0B1220; text-align: right; max-width: 48%; line-height: 1.28; }}
 .sh-highlight {{
-  margin-top: 14px; background: #FFE600; border-radius: 6px; padding: 18px 22px;
-  font-family: 'SubBold', sans-serif; font-size: 36px; color: #0B1220;
+  margin-top: 12px; background: #FFE600; border-radius: 6px; padding: 16px 18px;
+  font-family: 'SubBold', sans-serif; font-size: 30px; color: #0B1220;
 }}
 
 .reveal-item {{ opacity: 0; transform: translateY(18px); }}
