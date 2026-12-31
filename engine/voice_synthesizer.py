@@ -50,8 +50,20 @@ async def _synthesize_edge_tts(script: str, output_path: Path, voice: str = DEFA
     return False
 
 
+_GEMINI_TTS_CIRCUIT_OPEN = False
+
+
+def reset_gemini_tts_circuit() -> None:
+    """Reset per-run Gemini TTS HTTP 429 circuit breaker (used by tests)."""
+    global _GEMINI_TTS_CIRCUIT_OPEN
+    _GEMINI_TTS_CIRCUIT_OPEN = False
+
+
 def _synthesize_gemini_tts(script: str, output_path: Path, api_key: str) -> bool:
-    """Generates Thai speech using Gemini 3.8 Flash TTS Interactions API with rate-limit retry."""
+    """Generates Thai speech using Gemini 3.8 Flash TTS Interactions API with 429 circuit breaker."""
+    global _GEMINI_TTS_CIRCUIT_OPEN
+    if _GEMINI_TTS_CIRCUIT_OPEN:
+        return False
     model = os.environ.get("GEMINI_TTS_MODEL", "gemini-3.8-flash-tts").strip()
     voice = os.environ.get("GEMINI_TTS_VOICE", "Charon").strip()
     style = (
@@ -107,11 +119,15 @@ def _synthesize_gemini_tts(script: str, output_path: Path, api_key: str) -> bool
                         time.sleep(2.5)
                         return True
 
-            if "requests per day" in resp.text or "per_day" in resp.text:
-                logger.warning("Gemini TTS daily quota reached (10 req/day): %s", resp.text[:180])
+            if resp.status_code == 429 or "requests per day" in resp.text or "per_day" in resp.text:
+                _GEMINI_TTS_CIRCUIT_OPEN = True
+                logger.warning(
+                    "Gemini TTS HTTP %s quota limit — circuit breaker OPEN; switching remaining beats directly to Edge-TTS.",
+                    resp.status_code,
+                )
                 break
 
-            if resp.status_code in (429, 500, 502, 503, 504) and attempt < 2:
+            if resp.status_code in (500, 502, 503, 504) and attempt < 2:
                 wait_s = 6 * (attempt + 1)
                 logger.warning(
                     "Gemini TTS returned HTTP %s on attempt %d/3; waiting %ds...",
