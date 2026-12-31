@@ -43,7 +43,7 @@ jobs:
           slot_specs_utc = [
               (0, 30, "whiteboard-explainer"),
               (5, 15, "whiteboard-explainer"),
-              (8, 30, "photo-post"),
+              (8, 30, "whiteboard-explainer"),
               (12, 30, "whiteboard-explainer"),
           ]
 
