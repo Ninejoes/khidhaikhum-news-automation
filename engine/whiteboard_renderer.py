@@ -962,14 +962,14 @@ html, body {{
   background: radial-gradient(circle at 50% 42%, rgba(255,252,245,0.58) 0%, {slot_theme['paper_edge']} 100%), {slot_theme['paper']};
 }}
 .paper-texture {{
-  position: absolute; inset: 0; pointer-events: none; opacity: 0.42;
+  position: absolute; top:0; left:0; right:0; bottom:0; pointer-events: none; opacity: 0.42;
   background-image: {slot_theme['texture']}
 }}
 .brand-watermark {{
   position: absolute; top: 68px; left: 0; right: 0; {slot_theme['watermark_css']}
   font-family: 'HandBold', 'Mali', sans-serif; font-size: 26px; color: {slot_theme['ribbon']}; opacity: 0.78;
 }}
-.canvas-page {{ position: absolute; inset: 0; display: none; }}
+.canvas-page {{ position: absolute; top:0; left:0; right:0; bottom:0; display: none; }}
 .el-node {{ position: absolute; opacity: 0; }}
 .el-hand-title {{
   left: 74px; right: 88px; font-family: 'HandFont', 'HandBold', sans-serif;
@@ -1077,7 +1077,7 @@ html, body {{
   transform-origin: 12px 308px; opacity: 0; filter: drop-shadow(12px 18px 14px rgba(42,33,27,0.22));
 }}
 .cover-overlay {{
-  position: absolute; inset: 0; z-index: 60; display: flex; flex-direction: column;
+  position: absolute; top:0; left:0; right:0; bottom:0; z-index: 60; display: flex; flex-direction: column;
   align-items: center; padding: 155px 68px 340px; justify-content: space-between;
 }}
 .cover-ribbon {{
@@ -1122,6 +1122,24 @@ html, body {{
   background: #2A211B; color: #FFFDF8; font-family: 'SubBold', sans-serif; font-size: 32px;
   padding: 14px 34px; border-radius: 999px; box-shadow: 0 8px 20px rgba(42,33,27,0.20);
 }}
+
+.stage {{background:linear-gradient(115deg,#f4f8f5 0 82%,#d7eee8 82%);border-top:18px solid #007968}}
+.stage .paper-texture,#stylus,.cover-footer-pill {{display:none!important}}
+.stage .mascot-stage {{top:auto!important;bottom:570px!important;width:295px!important;height:295px!important}}
+.stage .canvas-page {{transform:scale(.89);transform-origin:32% 12%}}
+.stage .brand-watermark {{left:82px;top:66px;color:#005b51;font:36px 'SubBold';text-align:left;opacity:1}}
+.stage .el-hand-title {{font-family:'SubBold';color:#102843}}
+.stage .subtitle-wrap {{bottom:391px;left:84px;right:180px}}
+.stage .subtitle-pill {{background:#09253b;color:white;border:0;border-left:9px solid #16c695;border-radius:4px;box-shadow:none}}
+#coverOverlay {{background:linear-gradient(145deg,#071d34 48%,#064f50)!important;padding:190px 162px 400px 90px;align-items:flex-start;overflow:hidden}}
+#coverOverlay .cover-ribbon {{background:transparent!important;color:#80ffcd;border:0;border-left:10px solid #64e8ba;border-radius:0;box-shadow:none}}
+#coverOverlay .cover-box {{background:none;border:0;box-shadow:none;text-align:left;align-items:flex-start;padding:20px 0}}
+#coverOverlay .cover-main-title {{font-family:'SubBold';color:white;line-height:1.32;overflow-wrap:anywhere}}
+#coverOverlay .cover-hook-pill {{font-size:44px;color:#89ffd9!important;background:none!important;border:0;box-shadow:none;padding:0}}
+#coverOverlay .cover-photo-img {{border:0;border-radius:0 90px 0 0;box-shadow:-12px 12px 0 #6bfbd5}}
+#coverOverlay .cover-visual-row {{max-height:415px;justify-content:space-around}}
+#coverOverlay .cover-icon-wrap {{background:#e9fff8;border-radius:28px}}
+#coverOverlay .cover-mascot {{max-width:255px;max-height:340px;object-fit:contain}}
 </style>
 </head>
 <body>
