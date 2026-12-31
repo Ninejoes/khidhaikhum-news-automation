@@ -1123,29 +1123,40 @@ html, body {{
   padding: 14px 34px; border-radius: 999px; box-shadow: 0 8px 20px rgba(42,33,27,0.20);
 }}
 
-.stage {{background:linear-gradient(115deg,#f4f8f5 0 82%,#d7eee8 82%);border-top:18px solid #007968}}
+.stage {{background:linear-gradient(165deg,#0B1220 0%,#132033 58%,#0A1322 100%);border-top:10px solid #FFE600;color:#F8FAFC}}
 .stage .paper-texture,#stylus,.cover-footer-pill {{display:none!important}}
-.stage .mascot-stage {{top:auto!important;bottom:570px!important;width:295px!important;height:295px!important}}
-.stage .canvas-page {{transform:scale(.89);transform-origin:32% 12%}}
-.stage .brand-watermark {{left:82px;top:66px;color:#005b51;font:36px 'SubBold';text-align:left;opacity:1}}
-.stage .el-hand-title {{font-family:'SubBold';color:#102843}}
+.stage .mascot-stage {{top:auto!important;bottom:570px!important;width:270px!important;height:270px!important}}
+.stage .canvas-page {{transform:scale(.90);transform-origin:38% 12%}}
+.stage .brand-watermark {{left:82px;top:62px;color:#FFFFFF;font:40px 'SubBold';text-align:left;opacity:1;border-bottom:4px solid #38BDF8;padding-bottom:6px;display:inline-block;width:auto;right:auto}}
+.stage .brand-watermark::after {{content:'.';color:#FFE600;margin-left:1px}}
+.stage .el-hand-title {{font-family:'SubBold';color:#FFFFFF;text-shadow:0 4px 18px rgba(0,0,0,0.45)}}
+.stage .hl-bar {{background:#FFE600!important;opacity:0.96!important;height:78%!important;bottom:6%!important;border-radius:8px!important;transform:rotate(-1.2deg)!important}}
+.stage .hl-fg {{color:#0B1220!important}}
+.stage .sketch-card {{background:#FFFFFF!important;color:#0F172A!important;border:0!important;border-radius:16px!important;box-shadow:0 18px 42px rgba(0,0,0,0.38)!important;padding:28px 34px!important}}
+.stage .stat-pill {{background:#FFE600!important;color:#0B1220!important;border:0!important;border-radius:10px!important;transform:rotate(-1deg)}}
+.stage .stat-label {{color:#334155!important}}
+.stage .card-badge {{background:#FFE600!important;color:#0B1220!important;border:0!important;border-radius:8px!important}}
+.stage .card-text {{color:#0F172A!important;font-family:'SubBold'!important}}
+.stage .follow-card {{background:#0F172A!important;border:2px solid #FFE600!important;color:#FFFFFF!important}}
+.stage .follow-brand,.stage .follow-sub {{color:#F8FAFC!important}}
 .stage .subtitle-wrap {{bottom:391px;left:84px;right:180px}}
-.stage .subtitle-pill {{background:#09253b;color:white;border:0;border-left:9px solid #16c695;border-radius:4px;box-shadow:none}}
-#coverOverlay {{background:linear-gradient(145deg,#071d34 48%,#064f50)!important;padding:190px 162px 400px 90px;align-items:flex-start;overflow:hidden}}
-#coverOverlay .cover-ribbon {{background:transparent!important;color:#80ffcd;border:0;border-left:10px solid #64e8ba;border-radius:0;box-shadow:none}}
-#coverOverlay .cover-box {{background:none;border:0;box-shadow:none;text-align:left;align-items:flex-start;padding:20px 0}}
-#coverOverlay .cover-main-title {{font-family:'SubBold';color:white;line-height:1.32;overflow-wrap:anywhere}}
-#coverOverlay .cover-hook-pill {{font-size:44px;color:#89ffd9!important;background:none!important;border:0;box-shadow:none;padding:0}}
-#coverOverlay .cover-photo-img {{border:0;border-radius:0 90px 0 0;box-shadow:-12px 12px 0 #6bfbd5}}
-#coverOverlay .cover-visual-row {{max-height:415px;justify-content:space-around}}
-#coverOverlay .cover-icon-wrap {{background:#e9fff8;border-radius:28px}}
-#coverOverlay .cover-mascot {{max-width:255px;max-height:340px;object-fit:contain}}
+.stage .subtitle-pill {{background:rgba(9,18,34,0.94);color:#FFFFFF;border:0;border-left:8px solid #FFE600;border-radius:8px;box-shadow:0 10px 26px rgba(0,0,0,0.35)}}
+#coverOverlay {{background:linear-gradient(170deg,rgba(8,15,29,0.92) 0%,rgba(14,26,48,0.86) 52%,rgba(7,12,24,0.97) 100%)!important;padding:172px 136px 395px 86px;align-items:flex-start;overflow:hidden}}
+#coverOverlay::before {{content:'คิดให้คุ้ม.';position:absolute;top:62px;left:86px;font:42px 'SubBold';color:#FFFFFF;border-bottom:4px solid #38BDF8;padding-bottom:6px}}
+#coverOverlay .cover-ribbon {{background:#FFE600!important;color:#0B1220!important;border:0;border-radius:8px;box-shadow:0 6px 18px rgba(0,0,0,0.28);transform:rotate(-1.8deg);font-size:32px;padding:10px 24px}}
+#coverOverlay .cover-box {{background:none;border:0;box-shadow:none;text-align:left;align-items:flex-start;padding:16px 0}}
+#coverOverlay .cover-main-title {{font-family:'SubBold';color:#FFFFFF;line-height:1.18;overflow-wrap:anywhere;text-shadow:0 6px 24px rgba(0,0,0,0.5)}}
+#coverOverlay .cover-hook-pill {{font-size:48px;color:#0B1220!important;background:#FFE600!important;border:0;border-radius:10px;box-shadow:0 10px 26px rgba(0,0,0,0.35);padding:12px 26px;transform:rotate(-1.4deg)}}
+#coverOverlay .cover-photo-img {{border:0;border-radius:14px;box-shadow:0 18px 40px rgba(0,0,0,0.52);border-bottom:6px solid #FFE600}}
+#coverOverlay .cover-visual-row {{max-height:420px;justify-content:space-between}}
+#coverOverlay .cover-icon-wrap {{background:#1E293B;border:2px solid #FFE600;border-radius:22px;box-shadow:0 14px 32px rgba(0,0,0,0.4)}}
+#coverOverlay .cover-mascot {{max-width:255px;max-height:330px;object-fit:contain;filter:drop-shadow(0 12px 24px rgba(0,0,0,0.45))}}
 </style>
 </head>
 <body>
 <div class="stage">
   <div class="paper-texture"></div>
-  <div class="brand-watermark">คิดให้คุ้ม • เห็นตัวเลขจริง</div>
+  <div class="brand-watermark">คิดให้คุ้ม</div>
   {cover_html}
   {"".join(pages_html)}
   <div id="mascotStage" class="mascot-stage" style="{slot_theme['mascot_css']}">{mascot_imgs_html}</div>
