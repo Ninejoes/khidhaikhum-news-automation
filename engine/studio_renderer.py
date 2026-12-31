@@ -108,7 +108,7 @@ def _choose_scene_mode(beat: Any, topic_title: str, step_idx: int) -> str:
 def _split_col_pair(callout_text: str, fallback_label: str) -> tuple[str, str]:
     txt = str(callout_text or "").strip()
     # Strip leading emoji/bullet markers for clean header text
-    txt_clean = re.sub(r"^[•\-\d\.\s\W]+(?=[ก-๙A-Za-z0-9])", "", txt).strip() or txt
+    txt_clean = re.sub(r"^(?:[•●▪]\s*|[-–—]\s+|\d{1,2}[.)]\s+)", "", txt).strip() or txt
     if ":" in txt_clean:
         head, body = txt_clean.split(":", 1)
         if 2 <= len(head.strip()) <= 26 and body.strip():
@@ -203,17 +203,23 @@ def _render_panel_inner_html(
             f'<div class="wb-text"><span class="wb-marker hl-blue"></span>{b_sub}</div>'
             f'</div>'
         )
-    key_pill_match = re.search(r"(\d[\d,\.]*\s*(?:บาท|%|ล้าน|แสน|หมื่น|พัน|ปี|เดือน|เท่า|กม\.))", f"{beat.title} {beat.subtitle} {' '.join(callouts)}")
+    key_pill_match = re.search(r"([+−-]?\d[\d,]*(?:\.\d+)?\s*(?:(?:ล้าน|แสน|หมื่น|พัน)\s*บาท|บาท|%|ล้าน|แสน|หมื่น|พัน|ปี|เดือน|เท่า|กม\.))", f"{beat.title} {beat.subtitle} {' '.join(callouts)}")
+    board, label = {
+        "warning": ("risk", "ข้อควรระวัง"),
+        "checklist": ("check", "ก่อนตัดสินใจ"),
+        "math": ("numbers", "วิธีคิด"),
+        "mechanism": ("context", "ผลกระทบ"),
+    }.get(beat.beat_id, ("intro", "ประเด็นหลัก"))
     key_stat_html = (
         f'<div class="wb-stat-badge">ตัวเลขสำคัญ: <strong>{html.escape(key_pill_match.group(1))}</strong></div>'
         if key_pill_match
         else ""
     )
     return f"""
-    <div class="panel-card whiteboard-card">
+    <div class="panel-card whiteboard-card board-{board}">
       <div class="wb-head">
         <span class="wb-chip">{chapter_num:02d}/{total_chapters:02d} · {html.escape(chapter_name)}</span>
-        <span class="wb-brand-tag">กระดานสรุป</span>
+        <span class="wb-brand-tag">{label}</span>
       </div>
       <h2 class="wb-title">{b_title}</h2>
       <div class="wb-rule"></div>
@@ -575,6 +581,11 @@ html, body {{
 .cover-host {{ width: 100%; height: 100%; object-fit: contain; object-position: bottom center; filter: drop-shadow(0 24px 48px rgba(0,0,0,0.65)); }}
 
 {layout_css}
+.board-risk .wb-chip, .board-risk .wb-rule, .board-risk .wb-bullet {{ background: #9f341b; color: white; }}
+.board-risk .wb-row {{ border-left: 5px solid #c3532b; padding-left: 12px; }}
+.board-check .wb-chip, .board-check .wb-rule {{ background: #05634f; color: white; }}
+.board-check .wb-bullet {{ border-radius: 3px; background: white; border: 3px solid #05634f; }}
+.board-numbers .wb-stat-badge, .board-numbers .wb-stat-badge strong {{ background: #102d50; color: #fff3bc; font-variant-numeric: tabular-nums; }}
 </style>
 </head>
 <body>
