@@ -40,7 +40,7 @@ class YouTubePublisherTests(unittest.TestCase):
         self.assertNotIn("<", meta["snippet"]["title"])
         self.assertNotIn(">", meta["snippet"]["title"])
         self.assertIn("#Shorts", meta["snippet"]["description"])
-        self.assertIn("xn--42ca1cxc6bwc5a4frcc.online", meta["snippet"]["description"])
+        self.assertNotIn("xn--42ca1cxc6bwc5a4frcc.online", meta["snippet"]["description"])
         self.assertEqual(meta["status"]["privacyStatus"], "public")
         self.assertFalse(meta["status"]["selfDeclaredMadeForKids"])
         self.assertIn("Shorts", meta["snippet"]["tags"])
