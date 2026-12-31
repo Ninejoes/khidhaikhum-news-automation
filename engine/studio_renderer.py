@@ -1,20 +1,26 @@
-"""Studio Documentary Explainer Renderer (MikeDev115 TH-inspired Navy & Whiteboard style).
+"""Full-Bleed Editorial Newsroom Explainer Renderer ("คิดให้คุ้ม." Yellow-Highlighter Style).
 
-Automatically adapts aspect ratio strictly by video duration:
+Matches the full-bleed 9:16 editorial news visual system:
 - Duration < 180s (< 3 min)  -> 9:16 portrait  (1080x1920, Reels / YouTube Shorts)
 - Duration >= 180s (>= 3 min) -> 16:9 landscape (1920x1080, YouTube / FB Video)
 
-Visual language:
-- Deep navy-blue studio backdrop with softly blurred bookshelves & warm desk lamp glow
-- Consistent 2D illustrated host avatar ("คิดให้คุ้ม") with gentle breathing & pose swaps
-- Crisp white dotted-grid whiteboard panel with navy marker headings & soft highlight sweeps
-- Clean 2-column side-by-side comparison cards for VS / contrast beats
-- Framed real evidence photos with unobtrusive bottom-left source attribution pills
-- Calm, non-bouncing bottom-center dark translucent subtitle pill (Thai word-safe)
+Visual language (NO white outer card, NO bookshelf backdrop, NO cartoon mascot):
+- 100% edge-to-edge full-bleed real photography per beat (matched from assets/illustrations/ or beat.photo_path)
+- Subtle slow Ken Burns zoom drift for cinematic motion
+- Dark navy-slate editorial gradient scrim keeping typography razor-sharp over any photo
+- Top-left "คิดให้คุ้ม." brand mark with yellow dot (#FFE600) and cyan underline bar (#38BDF8)
+- Bold white Thai headlines paired with tilted bright yellow highlighter strips (#FFE600, ink #0B1220)
+- 4 distinct beat layouts:
+  1. hook       -> Yellow tilted kicker + giant headline + yellow key-number strip + full-bleed hero photo
+  2. context    -> Giant question/impact headline + yellow pill highlight + full-bleed contextual photo
+  3. receipt    -> Equation lines + cyan divider rules + tilted white printed receipt card w/ yellow total row
+  4. summary    -> Yellow "มุมคิดให้คุ้ม" badge + white headline + tilted summary sheet w/ yellow highlight row
+- Clean bottom subtitle pill inside safe Reels/Shorts margins + yellow progress track
 """
 from __future__ import annotations
 
 import base64
+import hashlib
 import html
 import json
 import logging
@@ -28,7 +34,7 @@ from playwright.sync_api import sync_playwright
 
 logger = logging.getLogger(__name__)
 
-LONGFORM_THRESHOLD_SEC = 180.0  # >= 3 minutes -> 16:9 landscape; < 3 minutes -> 9:16 vertical
+LONGFORM_THRESHOLD_SEC = 180.0
 PORTRAIT_DIMS = (1080, 1920)
 LANDSCAPE_DIMS = (1920, 1080)
 
@@ -37,21 +43,43 @@ FPS = 30
 COVER_HOLD_SEC = 0.50
 AUDIO_SAMPLE_RATE = 48000
 
-_BEAT_CHAPTER_LABELS: dict[str, str] = {
-    "hook": "เปิดเรื่อง",
-    "mechanism": "แยกข้อเท็จจริง",
-    "warning": "จุดที่ต้องระวัง",
-    "math": "เทียบตัวเลขจริง",
-    "checklist": "สรุป & เช็กลิสต์",
+_ASSETS_DIR = Path(__file__).resolve().parent.parent / "assets" / "illustrations"
+
+_PHOTO_KEYWORD_MAP: tuple[tuple[tuple[str, ...], str], ...] = (
+    (("ทอง", "ทองคำ", "gold", "เงินสด", "ฝากเงิน", "ดอกเบี้ย", "ออม", "ธนาคาร", "สลาก", "ลงทุน", "เงินเฟ้อ"), "gold-vault.jpg"),
+    (("หุ้น", "กองทุน", "พันธบัตร", "bond", "ภาษี", "ลดหย่อน", "กู้", "บ้าน", "คอนโด", "ผ่อน", "หนี้", "dsr", "เครดิต", "เงินเดือน"), "bonds-civic.jpg"),
+    (("น้ำมัน", "เบนซิน", "ดีเซล", "รถ", "ทางด่วน", "เดินทาง", "ไรเดอร์", "ถนน", "ฝน", "อากาศ", "พายุ", "น้ำท่วม", "ฝุ่น", "pm2.5", "ร้อน", "ภัย"), "weather-bangkok.jpg"),
+    (("ค่าครองชีพ", "ตลาด", "ข้าวของ", "ราคา", "สินค้า", "เงินดิจิทัล", "บัตร", "ค่าไฟ", "เศรษฐกิจ"), "market-bangkok.jpg"),
+    (("ai", "เทคโนโลยี", "แอป", "มือถือ", "ข้อมูล", "ออนไลน์", "ดิจิทัล", "ไซเบอร์", "สแกม", "โอน", "อินเทอร์เน็ต", "เซิร์ฟเวอร์"), "technology-data-center.jpg"),
+    (("กฎหมาย", "ศาล", "คดี", "ฟ้อง", "สัญญา", "สิทธิ", "ประกัน", "ชดเชย", "ปรับ", "โทษ"), "thai-court.jpg"),
+    (("รัฐบาล", "นโยบาย", "ครม", "งบ", "ประกันสังคม", "บำนาญ", "สวัสดิการ", "คลัง", "กทม", "รัฐ"), "civic-policy.jpg"),
+    (("อุบัติเหตุ", "ตำรวจ", "ปลอดภัย", "เตือน", "ระวัง", "หลอก", "มิจฉาชีพ", "ฉุกเฉิน", "สุขภาพ", "โรงพยาบาล"), "public-safety.jpg"),
+    (("กีฬา", "บอล", "มวย", "สนาม", "แข่งขัน"), "sports-stadium.jpg"),
+    (("ท่องเที่ยว", "คอนเสิร์ต", "เทศกาล", "วัฒนธรรม", "ปีใหม่", "หยุดยาว", "ตั๋ว"), "culture-stage.jpg"),
+)
+
+_FALLBACK_PHOTO_ORDER: tuple[str, ...] = (
+    "market-bangkok.jpg",
+    "bonds-civic.jpg",
+    "gold-vault.jpg",
+    "civic-policy.jpg",
+    "weather-bangkok.jpg",
+    "technology-data-center.jpg",
+    "thai-court.jpg",
+    "public-safety.jpg",
+)
+
+_BEAT_KICKER_LABELS: dict[str, str] = {
+    "hook": "ประเด็นสำคัญ",
+    "mechanism": "ใครกระทบก่อน?",
+    "warning": "จุดต้องระวัง",
+    "math": "คิดเลขให้เห็นจริง",
+    "checklist": "มุมคิดให้คุ้ม",
 }
 
-_BEAT_POSES: dict[str, tuple[str, str]] = {
-    "hook": ("thinking", "shocked"),
-    "mechanism": ("explain", "pointing"),
-    "warning": ("warning", "thinking"),
-    "math": ("pointing", "explain"),
-    "checklist": ("excited", "explain"),
-}
+_NUMBER_RE = re.compile(
+    r"([+−-]?\d[\d,]*(?:\.\d+)?\s*(?:(?:ล้าน|แสน|หมื่น|พัน)\s*บาท|บาทต่อลิตร|บาทต่อเดือน|บาทต่อปี|บาท/เดือน|บาท/ลิตร|บาท/ปี|บาท|%|ล้าน|แสน|หมื่น|พัน|ปี|เดือน|ลิตร|เท่า|วัน|กม\.|คน))"
+)
 
 
 def resolve_video_dimensions(
@@ -78,187 +106,270 @@ def _b64_image_data_uri(path: Path) -> str:
 
 def _clean_text(text: str, limit: int = 120) -> str:
     clean = " ".join(str(text or "").split()).strip()
+    # Strip decorative emoji bullets so editorial typography stays razor-clean
+    clean = re.sub(r"^[•●▪▸►✓✔✅❌⚠📌💡🔥💰🏠🚗📊📈📉🧾⏳]\s*", "", clean).strip()
     if len(clean) <= limit:
         return clean
-    return clean[: limit - 1].rstrip() + "…"
+    # Avoid cutting mid-word at a space when possible
+    trimmed = clean[: limit - 1]
+    sp = trimmed.rfind(" ")
+    if sp >= int(limit * 0.65):
+        trimmed = trimmed[:sp]
+    return trimmed.rstrip(" ,.-–—") + "…"
 
 
-def _is_vs_beat(beat: Any, topic_title: str) -> bool:
-    combined = f"{beat.title} {beat.subtitle} {' '.join(beat.callouts or [])}".lower()
-    has_vs = bool(re.search(r"\bvs\b|เทียบ|ฝั่ง\s*a|ฝั่งแรก|ฝั่งที่สอง", combined))
-    if has_vs and len(beat.callouts or []) >= 2:
-        return True
-    if beat.beat_id == "math" and ("vs" in topic_title.lower() or "เท่ากัน" in topic_title) and len(beat.callouts or []) >= 2:
-        return True
-    return False
+def _strip_lead_bullet(text: str) -> str:
+    s = " ".join(str(text or "").split()).strip()
+    s = re.sub(r"^(?:[•●▪▸►✓✔✅❌⚠📌💡🔥💰🏠🚗📊📈📉🧾⏳\-–—]\s*|\d{1,2}[.)]\s+)", "", s).strip()
+    return s
 
 
-def _choose_scene_mode(beat: Any, topic_title: str, step_idx: int) -> str:
-    """Chooses calm visual mode per beat step: photo evidence, 2-col split comparison, or dotted whiteboard."""
-    has_photo = bool(beat.photo_path and Path(beat.photo_path).is_file())
-    if _is_vs_beat(beat, topic_title) and (step_idx == 1 or not has_photo):
-        return "split"
-    if has_photo and step_idx == 0 and beat.beat_id in ("hook", "mechanism", "warning"):
-        return "evidence"
-    if has_photo and beat.beat_id == "hook":
-        return "evidence"
-    return "whiteboard"
-
-
-def _split_col_pair(callout_text: str, fallback_label: str) -> tuple[str, str]:
-    txt = str(callout_text or "").strip()
-    # Strip leading emoji/bullet markers for clean header text
-    txt_clean = re.sub(r"^(?:[•●▪]\s*|[-–—]\s+|\d{1,2}[.)]\s+)", "", txt).strip() or txt
-    if ":" in txt_clean:
-        head, body = txt_clean.split(":", 1)
-        if 2 <= len(head.strip()) <= 26 and body.strip():
-            return _clean_text(head.strip(), 26), _clean_text(body.strip(), 92)
-    return fallback_label, _clean_text(txt_clean, 92)
-
-
-def _render_panel_inner_html(
+def _pick_photo_for_beat(
     beat: Any,
-    topic_title: str,
+    topic: Any,
+    beat_idx: int,
+    used_names: set[str],
+    cache: dict[str, str],
+) -> tuple[str, str]:
+    """Returns ``(data_uri, source_label)`` for a full-bleed background photo, preferring variety."""
+    # 1. Explicit per-beat photo fetched by pipeline
+    if beat and getattr(beat, "photo_path", None):
+        bp = Path(beat.photo_path)
+        if bp.is_file():
+            key = str(bp.resolve())
+            if key not in cache:
+                cache[key] = _b64_image_data_uri(bp)
+            return cache[key], _clean_text(getattr(beat, "photo_caption", "") or "ภาพประกอบข่าว", 36)
+
+    # 2. Match curated 9:16 editorial photos from assets/illustrations/
+    blob = " ".join([
+        str(getattr(beat, "title", "") if beat else ""),
+        str(getattr(beat, "subtitle", "") if beat else ""),
+        " ".join(getattr(beat, "callouts", []) or [] if beat else []),
+        str(getattr(topic, "title", "")),
+        str(getattr(topic, "category", "")),
+    ]).lower()
+
+    candidates: list[str] = []
+    for kws, filename in _PHOTO_KEYWORD_MAP:
+        if any(k in blob for k in kws) and filename not in candidates:
+            candidates.append(filename)
+
+    seed = int(hashlib.sha256(f"{getattr(topic, 'title', '')}|{beat_idx}".encode("utf-8")).hexdigest()[:8], 16)
+    rotated = list(_FALLBACK_PHOTO_ORDER[seed % len(_FALLBACK_PHOTO_ORDER) :]) + list(
+        _FALLBACK_PHOTO_ORDER[: seed % len(_FALLBACK_PHOTO_ORDER)]
+    )
+    for fn in rotated:
+        if fn not in candidates:
+            candidates.append(fn)
+
+    chosen = next((fn for fn in candidates if fn not in used_names and (_ASSETS_DIR / fn).is_file()), None)
+    if not chosen:
+        chosen = next((fn for fn in candidates if (_ASSETS_DIR / fn).is_file()), None)
+    if not chosen:
+        return "", "คิดให้คุ้ม"
+
+    used_names.add(chosen)
+    fp = _ASSETS_DIR / chosen
+    key = str(fp.resolve())
+    if key not in cache:
+        cache[key] = _b64_image_data_uri(fp)
+    return cache[key], "ภาพประกอบ: คิดให้คุ้ม"
+
+
+def _extract_highlight_phrase(beat: Any, fallback: str = "") -> str:
+    """Extracts the punchiest short number/fact phrase to put in the yellow #FFE600 strip."""
+    pool = " ".join([
+        str(getattr(beat, "title", "")),
+        str(getattr(beat, "subtitle", "")),
+        " ".join(getattr(beat, "callouts", []) or []),
+    ])
+    m = _NUMBER_RE.search(pool)
+    if m:
+        return _clean_text(m.group(1), 28)
+    callouts = [_strip_lead_bullet(c) for c in (getattr(beat, "callouts", []) or []) if str(c).strip()]
+    if callouts:
+        first = callouts[0]
+        if ":" in first:
+            first = first.split(":", 1)[0].strip()
+        if 4 <= len(first) <= 28:
+            return first
+        return _clean_text(first, 26)
+    if fallback:
+        return _clean_text(fallback, 26)
+    return _clean_text(getattr(beat, "subtitle", ""), 26)
+
+
+def _parse_receipt_rows(beat: Any) -> list[tuple[str, str]]:
+    """Splits callouts/numbers into clean (label, value) receipt rows."""
+    rows: list[tuple[str, str]] = []
+    for raw in (getattr(beat, "callouts", []) or [])[:4]:
+        txt = _strip_lead_bullet(raw)
+        if not txt:
+            continue
+        if ":" in txt:
+            left, right = txt.split(":", 1)
+            rows.append((_clean_text(left, 26), _clean_text(right, 26)))
+        elif "→" in txt:
+            left, right = txt.split("→", 1)
+            rows.append((_clean_text(left, 26), _clean_text(right, 26)))
+        elif "=" in txt:
+            left, right = txt.split("=", 1)
+            rows.append((_clean_text(left, 26), _clean_text(right, 24)))
+        else:
+            m = _NUMBER_RE.search(txt)
+            if m:
+                val = m.group(1).strip()
+                lbl = txt.replace(val, "").strip(" ·-–—(),") or "รายการ"
+                rows.append((_clean_text(lbl, 24), _clean_text(val, 22)))
+            else:
+                rows.append((_clean_text(txt, 32), "✓"))
+    if not rows:
+        sub = _strip_lead_bullet(getattr(beat, "subtitle", ""))
+        m = _NUMBER_RE.search(sub)
+        if m:
+            rows.append(("ตัวเลขสำคัญ", m.group(1).strip()))
+        elif sub:
+            rows.append((_clean_text(sub, 34), ""))
+    return rows[:4]
+
+
+def _choose_scene_mode(beat: Any, beat_idx: int, total_beats: int, step_idx: int) -> str:
+    """Chooses one of the 4 reference newsroom layouts per beat step."""
+    bid = str(getattr(beat, "beat_id", "")).lower()
+    if bid == "hook" or beat_idx == 0:
+        return "hook" if step_idx == 0 else "context"
+    if bid == "math":
+        return "receipt"
+    if bid == "checklist" or beat_idx == total_beats - 1:
+        return "summary"
+    if bid == "warning":
+        return "context" if step_idx == 0 else "summary"
+    # mechanism / middle beats
+    return "context" if step_idx == 0 else "receipt"
+
+
+def _render_scene_html(
+    beat: Any,
+    topic: Any,
     mode: str,
-    step_idx: int,
+    photo_uri: str,
+    photo_credit: str,
     chapter_num: int,
     total_chapters: int,
+    step_idx: int,
     source_name: str,
 ) -> str:
-    chapter_name = _BEAT_CHAPTER_LABELS.get(beat.beat_id, f"ช่วงที่ {chapter_num}")
-    b_title = html.escape(_clean_text(beat.title, 48))
-    b_sub = html.escape(_clean_text(beat.subtitle, 68))
-    callouts = [str(c).strip() for c in (beat.callouts or []) if str(c).strip()]
+    kicker_txt = html.escape(_BEAT_KICKER_LABELS.get(str(getattr(beat, "beat_id", "")), _clean_text(getattr(topic, "category", "คิดให้คุ้ม"), 22)))
+    title_txt = html.escape(_clean_text(getattr(beat, "title", ""), 46))
+    sub_txt = html.escape(_clean_text(_strip_lead_bullet(getattr(beat, "subtitle", "")), 58))
+    callouts = [_strip_lead_bullet(c) for c in (getattr(beat, "callouts", []) or []) if str(c).strip()]
+    hl_phrase = html.escape(_extract_highlight_phrase(beat))
 
-    if mode == "evidence" and beat.photo_path and Path(beat.photo_path).is_file():
-        img_uri = _b64_image_data_uri(Path(beat.photo_path))
-        credit = html.escape(_clean_text(beat.photo_caption or source_name or "คิดให้คุ้ม", 48))
-        note_html = "".join(
-            f'<div class="ev-point"><span class="ev-dot"></span><span>{html.escape(_clean_text(c, 74))}</span></div>'
-            for c in callouts[: (1 if step_idx == 0 else 2)]
-        )
+    bg_img = f'<img class="bg-photo" src="{photo_uri}" alt="" />' if photo_uri else ""
+    scrim_cls = f"scrim-{mode}"
+    credit_label = html.escape(_clean_text(photo_credit or source_name or "คิดให้คุ้ม", 32))
+
+    if mode == "hook":
+        # Panel 1: Yellow tilted kicker + giant white headline + giant tilted yellow punch strip + full-bleed photo
         return f"""
-        <div class="panel-card evidence-card">
-          <div class="ev-header">
-            <span class="ev-chip">{chapter_num:02d}/{total_chapters:02d} · {html.escape(chapter_name)}</span>
-            <h2 class="ev-title">{b_title}</h2>
-          </div>
-          <div class="ev-media">
-            <img src="{img_uri}" alt="{b_title}" />
-            <div class="source-pill">ภาพ/ข้อมูล: {credit}</div>
-          </div>
-          <div class="ev-footer">
-            <div class="ev-sub">{b_sub}</div>
-            <div class="ev-points">{note_html}</div>
-          </div>
+        <div class="scene-bg">{bg_img}<div class="scrim {scrim_cls}"></div></div>
+        <div class="scene-content layout-hook">
+          <div class="yellow-kicker tilt-neg">{kicker_txt}</div>
+          <h2 class="hero-headline">{title_txt}</h2>
+          <div class="yellow-banner tilt-neg reveal-item" data-reveal="0">{hl_phrase}</div>
+          {f'<p class="hero-sub reveal-item" data-reveal="1">{sub_txt}</p>' if sub_txt else ''}
         </div>
+        <div class="credit-tag">{credit_label}</div>
         """
 
-    if mode == "split" and len(callouts) >= 2:
-        left_head, left_body = _split_col_pair(callouts[0], "ฝั่ง A / แบบเดิม")
-        right_head, right_body = _split_col_pair(callouts[1], "ฝั่ง B / ทางเลือก")
-        extra_html = ""
-        if len(callouts) >= 3:
-            extra_html = f'<div class="split-takeaway">สรุปจุดต่าง: {html.escape(_clean_text(callouts[2], 95))}</div>'
+    if mode == "context":
+        # Panel 2: Giant bold white question/headline + yellow highlight bar + unobstructed lower full-bleed photo
+        hl_line = html.escape(_clean_text(callouts[0] if callouts else getattr(beat, "subtitle", ""), 34))
+        second_line = html.escape(_clean_text(callouts[1], 48)) if len(callouts) >= 2 and step_idx == 1 else ""
         return f"""
-        <div class="panel-card split-card">
-          <div class="split-topbar">
-            <span class="wb-chip dark-chip">{chapter_num:02d}/{total_chapters:02d} · เปรียบเทียบชัดๆ</span>
-            <span class="split-maintitle">{b_title}</span>
-          </div>
-          <div class="split-subtitle">{b_sub}</div>
-          <div class="split-cols">
-            <div class="split-col col-a reveal-item" data-reveal="0">
-              <div class="col-head head-a">{html.escape(left_head)}</div>
-              <div class="col-body">{html.escape(left_body)}</div>
-            </div>
-            <div class="split-divider">VS</div>
-            <div class="split-col col-b reveal-item" data-reveal="1">
-              <div class="col-head head-b">{html.escape(right_head)}</div>
-              <div class="col-body">{html.escape(right_body)}</div>
-            </div>
-          </div>
-          {extra_html}
-          <div class="source-pill light-pill">วิเคราะห์โดย: {html.escape(_clean_text(source_name or 'คิดให้คุ้ม', 36))}</div>
+        <div class="scene-bg">{bg_img}<div class="scrim {scrim_cls}"></div></div>
+        <div class="scene-content layout-context">
+          <div class="tiny-chapter">{chapter_num:02d}/{total_chapters:02d} · {kicker_txt}</div>
+          <h2 class="hero-headline context-hl">{title_txt}</h2>
+          <div class="yellow-banner context-banner tilt-neg reveal-item" data-reveal="0">{hl_line}</div>
+          {f'<div class="glass-note reveal-item" data-reveal="1">{second_line}</div>' if second_line else ''}
         </div>
+        <div class="credit-tag">{credit_label}</div>
         """
 
-    # Default: Clean dotted-grid whiteboard (MikeDev115 TH signature board)
-    visible_callouts = callouts[:3]
-    if step_idx == 0 and len(visible_callouts) > 2:
-        visible_callouts = visible_callouts[:2]
-    items_html = []
-    for idx, c in enumerate(visible_callouts):
-        marker_cls = "hl-blue" if idx % 2 == 0 else "hl-amber"
-        items_html.append(
-            f'<div class="wb-row reveal-item" data-reveal="{idx}">'
-            f'<div class="wb-bullet"></div>'
-            f'<div class="wb-text"><span class="wb-marker {marker_cls}"></span>{html.escape(_clean_text(c, 84))}</div>'
-            f'</div>'
-        )
-    if not items_html and b_sub:
-        items_html.append(
-            f'<div class="wb-row reveal-item" data-reveal="0">'
-            f'<div class="wb-bullet"></div>'
-            f'<div class="wb-text"><span class="wb-marker hl-blue"></span>{b_sub}</div>'
-            f'</div>'
-        )
-    key_pill_match = re.search(r"([+−-]?\d[\d,]*(?:\.\d+)?\s*(?:(?:ล้าน|แสน|หมื่น|พัน)\s*บาท|บาท|%|ล้าน|แสน|หมื่น|พัน|ปี|เดือน|เท่า|กม\.))", f"{beat.title} {beat.subtitle} {' '.join(callouts)}")
-    board, label = {
-        "warning": ("risk", "ข้อควรระวัง"),
-        "checklist": ("check", "ก่อนตัดสินใจ"),
-        "math": ("numbers", "วิธีคิด"),
-        "mechanism": ("context", "ผลกระทบ"),
-    }.get(beat.beat_id, ("intro", "ประเด็นหลัก"))
-    key_stat_html = (
-        f'<div class="wb-stat-badge">ตัวเลขสำคัญ: <strong>{html.escape(key_pill_match.group(1))}</strong></div>'
-        if key_pill_match
-        else ""
-    )
+    if mode == "receipt":
+        # Panel 3: Big equation lines + cyan dividers + tilted white printed receipt card w/ yellow total row
+        rows = _parse_receipt_rows(beat)
+        eq_top = html.escape(_clean_text(getattr(beat, "subtitle", "") or (callouts[0] if callouts else ""), 32))
+        receipt_title = html.escape(_clean_text(getattr(beat, "title", "สรุปตัวเลขจริง"), 28))
+        rows_html = []
+        for r_idx, (lbl, val) in enumerate(rows):
+            is_total = r_idx == len(rows) - 1
+            cls = "rc-row rc-total" if is_total else "rc-row"
+            val_span = f'<span class="rc-val">{html.escape(val)}</span>' if val else ""
+            rows_html.append(f'<div class="{cls}"><span class="rc-lbl">{html.escape(lbl)}</span>{val_span}</div>')
+        return f"""
+        <div class="scene-bg">{bg_img}<div class="scrim {scrim_cls}"></div></div>
+        <div class="scene-content layout-receipt">
+          <h2 class="hero-headline receipt-hl">{title_txt}</h2>
+          <div class="cyan-rule"></div>
+          <div class="eq-line">{eq_top}</div>
+          <div class="cyan-rule"></div>
+          <div class="yellow-banner receipt-banner tilt-neg reveal-item" data-reveal="0">{hl_phrase}</div>
+          <div class="receipt-card reveal-item" data-reveal="1">
+            <div class="rc-edge"></div>
+            <div class="rc-title">{receipt_title}</div>
+            <div class="rc-dash"></div>
+            {''.join(rows_html)}
+          </div>
+        </div>
+        <div class="credit-tag">{credit_label}</div>
+        """
+
+    # Panel 4 ("summary"): Yellow "มุมคิดให้คุ้ม" tilted pill + bold white headline + tilted summary table sheet
+    rows = _parse_receipt_rows(beat)
+    sheet_heading = html.escape(_clean_text(getattr(topic, "title", "สรุปภาพรวม"), 34))
+    rows_html = []
+    for r_idx, (lbl, val) in enumerate(rows):
+        is_last = r_idx == len(rows) - 1
+        cls = "sh-row sh-highlight" if is_last else "sh-row"
+        val_span = f'<span class="sh-val">{html.escape(val)}</span>' if val else ""
+        rows_html.append(f'<div class="{cls}"><span class="sh-lbl">{html.escape(lbl)}</span>{val_span}</div>')
     return f"""
-    <div class="panel-card whiteboard-card board-{board}">
-      <div class="wb-head">
-        <span class="wb-chip">{chapter_num:02d}/{total_chapters:02d} · {html.escape(chapter_name)}</span>
-        <span class="wb-brand-tag">{label}</span>
+    <div class="scene-bg">{bg_img}<div class="scrim {scrim_cls}"></div></div>
+    <div class="scene-content layout-summary">
+      <div class="yellow-banner summary-kicker tilt-neg">{kicker_txt}</div>
+      <h2 class="hero-headline summary-hl">{title_txt}</h2>
+      <div class="summary-sheet reveal-item" data-reveal="0">
+        <div class="sh-title">{sheet_heading}</div>
+        <div class="sh-line"></div>
+        {''.join(rows_html)}
       </div>
-      <h2 class="wb-title">{b_title}</h2>
-      <div class="wb-rule"></div>
-      <div class="wb-subtitle">{b_sub}</div>
-      {key_stat_html}
-      <div class="wb-items">{''.join(items_html)}</div>
-      <div class="source-pill wb-source-pill">ที่มา: {html.escape(_clean_text(source_name or 'คิดให้คุ้ม (วิเคราะห์เชิงตัวเลข)', 40))}</div>
     </div>
+    <div class="credit-tag">{credit_label}</div>
     """
 
 
-def _build_studio_cover_html(
-    topic: Any,
-    mascots: dict[str, str],
-    width: int,
-    height: int,
-    aspect: str,
-) -> str:
-    is_land = aspect == "16:9"
-    mascot_uri = mascots.get("explain") or mascots.get("pointing") or next(iter(mascots.values()), "")
-    mascot_tag = f'<img class="cover-host" src="{mascot_uri}" alt="host" />' if mascot_uri else ""
-    cat = html.escape(_clean_text(topic.category or "วิเคราะห์เจาะลึก", 30))
-    title = html.escape(_clean_text(topic.title, 62))
-    summary = html.escape(_clean_text(topic.summary, 92))
-    badge_txt = "16:9 · เจาะลึกเต็มรูปแบบ" if is_land else "9:16 · สรุปกระชับเข้าใจง่าย"
+def _build_cover_html(topic: Any, photo_uri: str, aspect: str) -> str:
+    cat = html.escape(_clean_text(getattr(topic, "category", "ข่าวเศรษฐกิจใกล้ตัว"), 26))
+    title = html.escape(_clean_text(getattr(topic, "title", ""), 52))
+    summary = html.escape(_clean_text(getattr(topic, "summary", ""), 70))
+    m = _NUMBER_RE.search(f"{getattr(topic, 'title', '')} {getattr(topic, 'summary', '')}")
+    stat_txt = html.escape(m.group(1).strip()) if m else "สรุปเข้าใจใน 1 นาที"
+    bg_img = f'<img class="bg-photo" src="{photo_uri}" alt="" />' if photo_uri else ""
     return f"""
-    <div id="coverOverlay" class="cover-overlay {'cover-land' if is_land else 'cover-port'}">
-      <div class="studio-bg"></div>
-      <div class="studio-shelves"></div>
-      <div class="studio-lamp"></div>
-      <div class="cover-inner">
-        <div class="cover-left">
-          <div class="cover-kicker">{cat} · {badge_txt}</div>
-          <h1 class="cover-title">{title}</h1>
-          <div class="cover-rule"></div>
-          <p class="cover-sub">{summary}</p>
-          <div class="cover-cta">คิดให้คุ้ม · เล่าด้วยข้อเท็จจริงและตัวเลขจริง</div>
-        </div>
-        <div class="cover-right">{mascot_tag}</div>
+    <div id="coverOverlay" class="cover-overlay {'cover-land' if aspect == '16:9' else 'cover-port'}">
+      <div class="scene-bg">{bg_img}<div class="scrim scrim-hook"></div></div>
+      <div class="cover-brand">
+        <div class="brand-wordmark">คิดให้คุ้ม<span class="brand-dot-y">.</span></div>
+        <div class="brand-cyan-bar"></div>
+      </div>
+      <div class="cover-body">
+        <div class="yellow-kicker tilt-neg">{cat}</div>
+        <h1 class="cover-title">{title}</h1>
+        <div class="yellow-banner cover-banner tilt-neg">{stat_txt}</div>
+        {f'<p class="cover-sub">{summary}</p>' if summary else ''}
       </div>
     </div>
     """
@@ -273,39 +384,46 @@ def build_studio_html_document(
     height: int,
     aspect: str,
     font_css: str,
-    mascots: dict[str, str],
+    mascots: dict[str, str] | None = None,
     source_name: str = "คิดให้คุ้ม",
 ) -> str:
-    """Builds self-contained HTML document for the MikeDev115 TH-style Navy/White studio explainer."""
+    """Builds self-contained HTML for the full-bleed 'คิดให้คุ้ม.' yellow-highlighter newsroom renderer."""
+    _ = mascots  # Intentionally unused: full-bleed editorial photo design has NO cartoon mascot!
     is_land = aspect == "16:9"
-    cover_html = _build_studio_cover_html(topic, mascots, width, height, aspect)
+
+    used_photos: set[str] = set()
+    photo_cache: dict[str, str] = {}
+    first_beat = topic.beats[0] if getattr(topic, "beats", None) else None
+    cover_photo_uri, _ = _pick_photo_for_beat(first_beat, topic, -1, set(), photo_cache)
 
     scenes_html_parts: list[str] = []
+    # Reuse the same photo within a single beat's two steps, rotate across distinct beats!
+    beat_photo_map: dict[int, tuple[str, str]] = {}
     for idx, st in enumerate(steps_data):
-        inner = _render_panel_inner_html(
+        p_idx = st["pageIdx"]
+        if p_idx not in beat_photo_map:
+            beat_photo_map[p_idx] = _pick_photo_for_beat(st["beat"], topic, p_idx, used_photos, photo_cache)
+        photo_uri, credit = beat_photo_map[p_idx]
+        inner = _render_scene_html(
             beat=st["beat"],
-            topic_title=topic.title,
+            topic=topic,
             mode=st["mode"],
-            step_idx=st["stepIdx"],
-            chapter_num=st["pageIdx"] + 1,
+            photo_uri=photo_uri,
+            photo_credit=credit,
+            chapter_num=p_idx + 1,
             total_chapters=st["totalPages"],
+            step_idx=st["stepIdx"],
             source_name=source_name,
         )
         scenes_html_parts.append(f'<div id="scene_{idx}" class="scene-layer">{inner}</div>')
 
-    mascot_imgs_html = "".join(
-        f'<img id="host_{k}" class="host-img" src="{uri}" />'
-        for k, uri in mascots.items()
-    )
-
+    cover_html = _build_cover_html(topic, cover_photo_uri, aspect)
     timeline_json = json.dumps(
         [
             {
                 "idx": i,
                 "startFrame": s["startFrame"],
                 "endFrame": s["endFrame"],
-                "pose": s["pose"],
-                "chapterText": f"{s['pageIdx']+1:02d}/{s['totalPages']:02d} · {_BEAT_CHAPTER_LABELS.get(s['beat'].beat_id, 'สรุป')}",
                 "subtitles": s["subtitles"],
                 "mode": s["mode"],
             }
@@ -314,46 +432,47 @@ def build_studio_html_document(
         ensure_ascii=False,
     )
 
-    # Adaptive layout CSS (16:9 landscape mirrors MikeDev115 TH; 9:16 portrait respects Reels/Shorts safe zones)
     if is_land:
         layout_css = """
-.topbar { top: 28px; left: 56px; right: 56px; }
-.panel-slot { left: 56px; top: 108px; width: 1180px; height: 730px; }
-.host-wrap { right: 16px; bottom: 18px; width: 650px; height: 700px; }
-.host-img { width: 100%; height: 100%; object-position: bottom center; }
-.subtitle-wrap { bottom: 44px; left: 60px; right: 60px; }
-.subtitle-pill { font-size: 36px; max-width: 1480px; padding: 14px 36px; }
-.wb-title { font-size: 48px; }
-.wb-subtitle { font-size: 28px; }
-.wb-text { font-size: 31px; }
-.ev-title { font-size: 38px; }
-.ev-media { height: 430px; }
-.split-maintitle { font-size: 34px; }
-.col-head { font-size: 28px; }
-.col-body { font-size: 30px; }
-.split-takeaway { font-size: 26px; }
-.progress-track { bottom: 0; height: 6px; }
+.brand-corner { top: 44px; left: 68px; }
+.brand-wordmark { font-size: 48px; }
+.brand-cyan-bar { width: 120px; height: 7px; }
+.scene-content { left: 68px; right: 68px; top: 152px; bottom: 160px; max-width: 1120px; }
+.hero-headline { font-size: 80px; }
+.yellow-kicker { font-size: 32px; }
+.yellow-banner { font-size: 54px; }
+.receipt-card { position: fixed; right: 86px; bottom: 148px; width: 620px; margin-top: 0; }
+.summary-sheet { position: fixed; right: 86px; bottom: 148px; width: 650px; margin-top: 0; }
+.cover-brand { top: 52px; left: 72px; }
+.cover-body { left: 72px; top: 200px; max-width: 1160px; }
+.cover-title { font-size: 86px; }
+.cover-banner { font-size: 56px; }
+.subtitle-wrap { bottom: 42px; left: 72px; right: 72px; }
+.subtitle-pill { font-size: 34px; max-width: 1420px; }
+.credit-tag { right: 68px; bottom: 42px; }
 """
     else:
         layout_css = """
-.topbar { top: 82px; left: 52px; right: 52px; }
-.panel-slot { left: 52px; top: 158px; width: 976px; height: 760px; }
-.host-wrap { left: 50%; margin-left: -260px; bottom: 290px; width: 520px; height: 530px; }
-.host-img { width: 100%; height: 100%; object-position: bottom center; }
-.subtitle-wrap { top: 952px; left: 52px; right: 52px; }
-.subtitle-pill { font-size: 35px; max-width: 960px; padding: 14px 30px; }
-.wb-title { font-size: 48px; }
-.wb-subtitle { font-size: 29px; }
-.wb-text { font-size: 33px; }
-.ev-title { font-size: 36px; }
-.ev-media { height: 420px; }
-.split-maintitle { font-size: 30px; }
-.split-cols { flex-direction: column; gap: 16px; }
-.split-divider { width: 72px; height: 40px; align-self: center; font-size: 20px; }
-.col-head { font-size: 26px; }
-.col-body { font-size: 27px; }
-.split-takeaway { font-size: 24px; }
-.progress-track { bottom: 0; height: 8px; }
+.brand-corner { top: 72px; left: 62px; }
+.brand-wordmark { font-size: 54px; }
+.brand-cyan-bar { width: 138px; height: 8px; }
+.scene-content { left: 62px; right: 62px; top: 210px; bottom: 320px; }
+.hero-headline { font-size: 86px; }
+.context-hl { font-size: 84px; }
+.receipt-hl { font-size: 74px; }
+.summary-hl { font-size: 76px; }
+.yellow-kicker { font-size: 36px; }
+.yellow-banner { font-size: 58px; }
+.context-banner { font-size: 48px; }
+.receipt-banner { font-size: 54px; }
+.summary-kicker { font-size: 46px; }
+.cover-brand { top: 78px; left: 62px; }
+.cover-body { left: 62px; right: 62px; top: 260px; }
+.cover-title { font-size: 88px; }
+.cover-banner { font-size: 58px; }
+.subtitle-wrap { bottom: 132px; left: 52px; right: 52px; }
+.subtitle-pill { font-size: 35px; max-width: 960px; padding: 14px 28px; }
+.credit-tag { left: 62px; bottom: 72px; }
 """
 
     return f"""<!DOCTYPE html>
@@ -365,246 +484,203 @@ def build_studio_html_document(
 * {{ box-sizing: border-box; margin: 0; padding: 0; }}
 html, body {{
   width: {width}px; height: {height}px; overflow: hidden;
-  background: #08182C; font-family: 'SubMedium', 'Kanit', sans-serif; color: #F8FAFC;
+  background: #060D1A; font-family: 'SubBold', 'Kanit', sans-serif; color: #FFFFFF;
 }}
-.stage {{ position: relative; width: {width}px; height: {height}px; overflow: hidden; background: #08182C; }}
+.stage {{ position: relative; width: {width}px; height: {height}px; overflow: hidden; background: #060D1A; }}
 
-/* Deep Navy Bookshelf Studio Backdrop (MikeDev115 TH aesthetic) */
-.studio-bg {{
-  position: absolute; inset: 0;
-  background:
-    radial-gradient(circle at 14% 22%, rgba(254, 240, 199, 0.20) 0%, rgba(254, 240, 199, 0.0) 36%),
-    radial-gradient(circle at 82% 70%, rgba(37, 99, 235, 0.18) 0%, rgba(8, 24, 44, 0.0) 48%),
-    linear-gradient(145deg, #091B33 0%, #0E294B 52%, #071527 100%);
-}}
-.studio-shelves {{
-  position: absolute; inset: 0; pointer-events: none; opacity: 0.26;
-  background:
-    repeating-linear-gradient(to bottom, transparent 0px, transparent 142px, rgba(148,163,184,0.34) 143px, rgba(15,23,42,0.70) 154px),
-    repeating-linear-gradient(to right,
-      rgba(59,130,246,0.16) 0px, rgba(59,130,246,0.16) 24px,
-      transparent 24px, transparent 34px,
-      rgba(226,232,240,0.14) 34px, rgba(226,232,240,0.14) 56px,
-      transparent 56px, transparent 68px,
-      rgba(30,58,138,0.22) 68px, rgba(30,58,138,0.22) 102px,
-      transparent 102px, transparent 118px);
-  filter: blur(2px);
-}}
-.studio-lamp {{
-  position: absolute; left: 4%; top: 14%; width: 220px; height: 220px; border-radius: 50%;
-  background: radial-gradient(circle, rgba(255,247,220,0.36) 0%, rgba(255,235,175,0.10) 48%, rgba(255,235,175,0) 72%);
-  pointer-events: none;
+/* Full-bleed edge-to-edge background layer */
+.scene-layer {{ position: absolute; inset: 0; opacity: 0; overflow: hidden; }}
+.scene-bg {{ position: absolute; inset: 0; z-index: 1; overflow: hidden; background: #060D1A; }}
+.bg-photo {{
+  position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center;
+  transform-origin: center center; filter: contrast(1.06) saturate(1.08);
 }}
 
-/* Top bar */
-.topbar {{
-  position: absolute; display: flex; align-items: center; justify-content: space-between;
-  z-index: 20;
+/* Editorial dark navy-slate scrims keeping top headlines razor sharp and lower photo vibrant */
+.scrim {{ position: absolute; inset: 0; z-index: 2; }}
+.scrim-hook {{
+  background: linear-gradient(180deg,
+    rgba(6, 13, 26, 0.94) 0%,
+    rgba(8, 18, 36, 0.78) 38%,
+    rgba(8, 18, 36, 0.16) 66%,
+    rgba(6, 13, 26, 0.84) 100%);
 }}
-.brand-pill {{
-  display: inline-flex; align-items: center; gap: 10px;
-  padding: 10px 22px; border-radius: 999px;
-  background: rgba(9, 23, 42, 0.78); border: 1.5px solid rgba(148, 163, 184, 0.34);
-  font-family: 'SubBold', sans-serif; font-size: 24px; color: #F8FAFC;
+.scrim-context {{
+  background: linear-gradient(180deg,
+    rgba(6, 13, 26, 0.92) 0%,
+    rgba(8, 18, 36, 0.74) 36%,
+    rgba(8, 18, 36, 0.10) 64%,
+    rgba(6, 13, 26, 0.86) 100%);
+}}
+.scrim-receipt {{
+  background: linear-gradient(180deg,
+    rgba(4, 15, 36, 0.97) 0%,
+    rgba(6, 22, 50, 0.90) 48%,
+    rgba(8, 18, 36, 0.36) 76%,
+    rgba(6, 13, 26, 0.90) 100%);
+}}
+.scrim-summary {{
+  background: linear-gradient(180deg,
+    rgba(6, 13, 26, 0.94) 0%,
+    rgba(8, 18, 36, 0.72) 44%,
+    rgba(8, 18, 36, 0.56) 72%,
+    rgba(6, 13, 26, 0.92) 100%);
+}}
+
+/* Top-left brand mark: คิดให้คุ้ม. + cyan underline */
+.brand-corner, .cover-brand {{ position: absolute; z-index: 25; display: flex; flex-direction: column; gap: 6px; }}
+.brand-wordmark {{
+  font-family: 'SubBold', 'Kanit', sans-serif; font-weight: 800; color: #FFFFFF;
+  letter-spacing: -0.5px; line-height: 1.05;
+  text-shadow: 0 6px 20px rgba(0, 0, 0, 0.65);
+}}
+.brand-dot-y {{ color: #FFE600; }}
+.brand-cyan-bar {{ border-radius: 99px; background: #38BDF8; box-shadow: 0 4px 12px rgba(56, 189, 248, 0.45); }}
+
+/* Editorial foreground content */
+.scene-content {{
+  position: absolute; z-index: 12; display: flex; flex-direction: column; align-items: flex-start; gap: 22px;
+}}
+.tiny-chapter {{
+  font-family: 'SubMedium', sans-serif; font-size: 26px; color: #93C5FD; letter-spacing: 0.4px;
+  text-shadow: 0 3px 10px rgba(0, 0, 0, 0.8);
+}}
+.hero-headline {{
+  font-family: 'SubBold', 'Kanit', sans-serif; font-weight: 800; color: #FFFFFF;
+  line-height: 1.18; letter-spacing: -0.6px;
+  text-shadow: 0 8px 28px rgba(0, 0, 0, 0.75);
+  word-break: break-word;
+}}
+.hero-sub {{
+  font-family: 'SubMedium', sans-serif; font-size: 36px; line-height: 1.38; color: #E2E8F0;
+  max-width: 920px; text-shadow: 0 4px 16px rgba(0, 0, 0, 0.88);
+  margin-top: 8px;
+}}
+
+/* Iconic tilted #FFE600 yellow highlighter strips */
+.yellow-kicker {{
+  display: inline-block; padding: 10px 24px; border-radius: 6px;
+  background: #FFE600; color: #0B1220;
+  font-family: 'SubBold', sans-serif; font-weight: 800; line-height: 1.12;
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.45);
+}}
+.yellow-banner {{
+  display: inline-block; padding: 16px 30px; border-radius: 8px;
+  background: #FFE600; color: #0B1220;
+  font-family: 'SubBold', sans-serif; font-weight: 800; line-height: 1.18;
+  box-shadow: 0 16px 36px rgba(0, 0, 0, 0.52);
+  max-width: 100%;
+}}
+.tilt-neg {{ transform: rotate(-1.8deg); transform-origin: left center; }}
+.glass-note {{
+  display: inline-block; padding: 14px 24px; border-radius: 12px;
+  background: rgba(6, 13, 26, 0.74); border-left: 7px solid #38BDF8;
+  color: #F1F5F9; font-family: 'SubMedium', sans-serif; font-size: 32px; line-height: 1.35;
   backdrop-filter: blur(6px);
 }}
-.brand-dot {{ width: 12px; height: 12px; border-radius: 50%; background: #38BDF8; }}
-.chapter-pill {{
-  padding: 9px 20px; border-radius: 999px;
-  background: rgba(30, 58, 138, 0.72); border: 1.5px solid rgba(147, 197, 253, 0.36);
-  font-size: 22px; font-weight: 500; color: #E0F2FE;
+
+/* Receipt beat equation lines + cyan dividers + tilted printed receipt card */
+.cyan-rule {{ width: 100%; height: 4px; border-radius: 4px; background: linear-gradient(90deg, #38BDF8 0%, rgba(56,189,248,0.18) 100%); }}
+.eq-line {{
+  font-family: 'SubBold', sans-serif; font-size: 56px; color: #FFFFFF; line-height: 1.22;
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 6px 20px rgba(0, 0, 0, 0.65);
+}}
+.receipt-card {{
+  margin-top: auto; width: 90%; max-width: 820px; align-self: center;
+  background: #F8FAFC; color: #0F172A;
+  padding: 40px 38px 34px 38px; border-radius: 8px 8px 14px 14px;
+  transform: rotate(-1.9deg);
+  box-shadow: 0 32px 64px rgba(0, 0, 0, 0.68);
+  position: relative;
+}}
+.rc-edge {{
+  position: absolute; top: -12px; left: 0; right: 0; height: 14px;
+  background:
+    linear-gradient(135deg, #F8FAFC 50%, transparent 50%),
+    linear-gradient(225deg, #F8FAFC 50%, transparent 50%);
+  background-size: 24px 24px;
+}}
+.rc-title {{ font-family: 'SubBold', sans-serif; font-size: 36px; text-align: center; color: #0B1220; margin-bottom: 16px; }}
+.rc-dash {{ border-top: 3px dashed #94A3B8; margin-bottom: 20px; }}
+.rc-row {{
+  display: flex; justify-content: space-between; align-items: baseline; gap: 20px;
+  padding: 14px 16px; font-family: 'SubMedium', sans-serif; font-size: 32px; color: #1E293B;
+  font-variant-numeric: tabular-nums; border-bottom: 1.5px solid #E2E8F0;
+}}
+.rc-row:last-child {{ border-bottom: none; }}
+.rc-lbl {{ flex: 1; }}
+.rc-val {{ font-family: 'SubBold', sans-serif; color: #0B1220; white-space: nowrap; }}
+.rc-total {{
+  margin-top: 12px; background: #FFE600; border-radius: 6px; padding: 16px 20px;
+  font-family: 'SubBold', sans-serif; font-size: 36px; color: #0B1220;
 }}
 
-/* Main panel slot */
-.panel-slot {{ position: absolute; z-index: 15; }}
-.scene-layer {{ position: absolute; inset: 0; opacity: 0; transition: none; }}
-.panel-card {{
-  position: relative; width: 100%; height: 100%; border-radius: 28px;
-  box-shadow: 0 28px 70px rgba(2, 6, 23, 0.55); overflow: hidden;
-  display: flex; flex-direction: column;
+/* Summary comparison sheet (Panel 4) */
+.summary-sheet {{
+  margin-top: auto; width: 92%; max-width: 850px; align-self: center;
+  background: #F8FAFC; color: #0F172A;
+  padding: 38px 36px 34px 36px; border-radius: 12px;
+  transform: rotate(-1.7deg);
+  box-shadow: 0 32px 68px rgba(0, 0, 0, 0.72);
+}}
+.sh-title {{ font-family: 'SubBold', sans-serif; font-size: 38px; color: #0B1220; margin-bottom: 14px; line-height: 1.24; }}
+.sh-line {{ height: 4px; background: #0B1220; margin-bottom: 18px; border-radius: 2px; }}
+.sh-row {{
+  display: flex; justify-content: space-between; align-items: baseline; gap: 18px;
+  padding: 16px 18px; font-family: 'SubMedium', sans-serif; font-size: 32px; color: #1E293B;
+  border-bottom: 1.5px solid #CBD5E1; font-variant-numeric: tabular-nums;
+}}
+.sh-row:last-child {{ border-bottom: none; }}
+.sh-val {{ font-family: 'SubBold', sans-serif; color: #0B1220; white-space: nowrap; }}
+.sh-highlight {{
+  margin-top: 14px; background: #FFE600; border-radius: 6px; padding: 18px 22px;
+  font-family: 'SubBold', sans-serif; font-size: 36px; color: #0B1220;
 }}
 
-/* Dotted-Grid Whiteboard */
-.whiteboard-card {{
-  background-color: #FFFFFF;
-  background-image: radial-gradient(rgba(30, 58, 138, 0.17) 1.8px, transparent 1.8px);
-  background-size: 30px 30px;
-  border: 3px solid #CBD5E1;
-  padding: 36px 42px 68px 42px;
-  color: #0F172A;
-}}
-.wb-head {{ display: flex; justify-content: space-between; align-items: center; margin-bottom: 28px; }}
-.wb-chip {{
-  display: inline-block; padding: 7px 18px; border-radius: 999px;
-  background: #EFF6FF; border: 1.5px solid #BFDBFE;
-  color: #1E3A8A; font-family: 'SubBold', sans-serif; font-size: 21px;
-}}
-.wb-brand-tag {{ font-family: 'HandBold', sans-serif; font-size: 22px; color: #64748B; }}
-.wb-title {{
-  font-family: 'HandBold', 'SubBold', sans-serif; line-height: 1.38; color: #0B2545;
-  margin-bottom: 14px; padding-top: 4px;
-}}
-.wb-rule {{ width: 110px; height: 6px; border-radius: 4px; background: #1D4ED8; margin-bottom: 16px; }}
-.wb-subtitle {{ color: #334155; font-family: 'SubMedium', sans-serif; line-height: 1.42; margin-bottom: 20px; }}
-.wb-stat-badge {{
-  align-self: flex-start; margin-bottom: 22px; padding: 10px 22px; border-radius: 14px;
-  background: #FEF9C3; border: 2px solid #EAB308; color: #713F12; font-size: 24px;
-}}
-.wb-stat-badge strong {{ font-family: 'SubBold', sans-serif; color: #0F172A; }}
-.wb-items {{ display: flex; flex-direction: column; gap: 22px; margin-top: 6px; }}
-.wb-row {{
-  display: flex; align-items: flex-start; gap: 16px;
-  opacity: 0; transform: translateY(14px);
-}}
-.wb-bullet {{
-  width: 14px; height: 14px; border-radius: 50%; background: #1E3A8A;
-  margin-top: 16px; flex-shrink: 0;
-}}
-.wb-text {{
-  position: relative; z-index: 1; font-family: 'HandSemi', 'SubMedium', sans-serif;
-  line-height: 1.44; color: #0F172A; padding: 6px 14px; border-radius: 10px;
-}}
-.wb-marker {{
-  position: absolute; left: 0; top: 4px; bottom: 4px; width: 0%; z-index: -1; border-radius: 8px;
-}}
-.hl-blue {{ background: rgba(191, 219, 254, 0.72); }}
-.hl-amber {{ background: rgba(254, 240, 138, 0.75); }}
+.reveal-item {{ opacity: 0; transform: translateY(18px); }}
 
-/* Evidence Photo Card */
-.evidence-card {{ background: #F8FAFC; border: 3px solid #E2E8F0; color: #0F172A; }}
-.ev-header {{ padding: 24px 32px 14px 32px; background: #FFFFFF; border-bottom: 2px solid #E2E8F0; }}
-.ev-chip {{
-  display: inline-block; padding: 5px 16px; border-radius: 999px;
-  background: #0F172A; color: #E2E8F0; font-size: 19px; margin-bottom: 8px;
-}}
-.ev-title {{ font-family: 'SubBold', sans-serif; color: #0B2545; line-height: 1.25; }}
-.ev-media {{ position: relative; width: 100%; overflow: hidden; background: #0F172A; flex-shrink: 0; }}
-.ev-media img {{ width: 100%; height: 100%; object-fit: cover; display: block; }}
-.ev-footer {{ padding: 20px 32px 26px 32px; display: flex; flex-direction: column; gap: 12px; flex: 1; }}
-.ev-sub {{ font-size: 24px; color: #1E293B; line-height: 1.38; font-family: 'SubBold', sans-serif; }}
-.ev-points {{ display: flex; flex-direction: column; gap: 8px; }}
-.ev-point {{ display: flex; align-items: flex-start; gap: 12px; font-size: 22px; color: #334155; line-height: 1.38; }}
-.ev-dot {{ width: 10px; height: 10px; border-radius: 50%; background: #2563EB; margin-top: 11px; flex-shrink: 0; }}
-
-/* 2-Column Split Comparison Card */
-.split-card {{ background: #FFFFFF; border: 3px solid #CBD5E1; color: #0F172A; padding-bottom: 62px; }}
-.split-topbar {{
-  background: #0B2545; color: #FFFFFF; padding: 22px 32px;
-  display: flex; align-items: center; gap: 18px; flex-wrap: wrap;
-}}
-.dark-chip {{ background: rgba(56,189,248,0.18); border: 1.5px solid #38BDF8; color: #E0F2FE; }}
-.split-maintitle {{ font-family: 'SubBold', sans-serif; color: #FFFFFF; line-height: 1.25; }}
-.split-subtitle {{ padding: 18px 32px 8px 32px; font-size: 24px; color: #334155; }}
-.split-cols {{
-  display: flex; align-items: center; gap: 22px; padding: 20px 32px; flex: 1;
-}}
-.split-col {{
-  flex: 1; min-height: 330px; border-radius: 22px; border: 2px solid #CBD5E1; overflow: hidden;
-  display: flex; flex-direction: column; background: #F8FAFC;
-  opacity: 0; transform: translateY(14px);
-}}
-.col-head {{ padding: 18px 24px; font-family: 'SubBold', sans-serif; color: #FFFFFF; }}
-.head-a {{ background: #1E3A8A; }}
-.head-b {{ background: #0F766E; }}
-.col-body {{
-  padding: 28px 26px; line-height: 1.50; color: #0F172A; font-family: 'SubMedium', sans-serif;
-  flex: 1; display: flex; align-items: center;
-}}
-.split-divider {{
-  width: 60px; align-self: center; text-align: center;
-  padding: 10px 0; border-radius: 999px; background: #0F172A; color: #FDE047;
-  font-family: 'SubBold', sans-serif; font-size: 22px; flex-shrink: 0;
-}}
-.split-takeaway {{
-  margin: 6px 32px 0 32px; padding: 16px 22px; border-radius: 14px;
-  background: #FEF9C3; border: 2px solid #EAB308; color: #713F12;
-  font-family: 'SubBold', sans-serif; line-height: 1.38;
-}}
-
-/* Unobtrusive bottom-left source attribution pill (MikeDev115 TH signature) */
-.source-pill {{
-  position: absolute; left: 20px; bottom: 18px; z-index: 10;
-  padding: 6px 16px; border-radius: 999px;
-  background: rgba(15, 23, 42, 0.78); color: #E2E8F0;
-  font-size: 18px; font-family: 'SubMedium', sans-serif; letter-spacing: 0.2px;
-}}
-.wb-source-pill, .light-pill {{ background: rgba(15, 23, 42, 0.86); color: #F1F5F9; }}
-
-/* 2D Host Avatar */
-.host-wrap {{ position: absolute; z-index: 16; pointer-events: none; display: flex; align-items: flex-end; justify-content: center; }}
-.host-img {{
-  position: absolute; bottom: 0; max-width: 100%; max-height: 100%; object-fit: contain;
-  opacity: 0; filter: drop-shadow(0 18px 36px rgba(2, 6, 23, 0.65));
-}}
-
-/* Clean non-bouncing Subtitle Pill */
+/* Clean unobtrusive bottom subtitle pill & attribution */
 .subtitle-wrap {{ position: absolute; display: flex; justify-content: center; z-index: 30; pointer-events: none; }}
 .subtitle-pill {{
-  background: rgba(8, 20, 38, 0.86); color: #FFFFFF;
-  border: 1.5px solid rgba(148, 163, 184, 0.28);
-  border-radius: 16px; line-height: 1.38; text-align: center;
+  background: rgba(6, 13, 26, 0.88); color: #FFFFFF;
+  border: 1.5px solid rgba(56, 189, 248, 0.35);
+  border-radius: 14px; line-height: 1.38; text-align: center;
   font-family: 'SubMedium', sans-serif;
-  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.40);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.50);
+}}
+.credit-tag {{
+  position: absolute; z-index: 20;
+  font-family: 'SubMedium', sans-serif; font-size: 20px; color: rgba(226, 232, 240, 0.72);
+  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.85);
 }}
 
-/* Subtle progress track */
-.progress-track {{ position: absolute; left: 0; right: 0; background: rgba(255,255,255,0.12); z-index: 35; }}
-.progress-fill {{ height: 100%; width: 0%; background: linear-gradient(90deg, #38BDF8, #FDE047); }}
+/* Yellow progress bar */
+.progress-track {{ position: absolute; left: 0; right: 0; bottom: 0; height: 8px; background: rgba(255,255,255,0.16); z-index: 35; }}
+.progress-fill {{ height: 100%; width: 0%; background: linear-gradient(90deg, #38BDF8, #FFE600); }}
 
-/* Frame-0 Cover Overlay */
-.cover-overlay {{ position: absolute; inset: 0; z-index: 50; display: flex; align-items: center; justify-content: center; }}
-.cover-inner {{
-  position: relative; z-index: 2; width: 100%; height: 100%;
-  display: flex; align-items: center; justify-content: space-between; gap: 36px;
+/* Cover frame (Frame 0) */
+.cover-overlay {{ position: absolute; inset: 0; z-index: 50; overflow: hidden; }}
+.cover-body {{ position: absolute; z-index: 12; display: flex; flex-direction: column; align-items: flex-start; gap: 28px; }}
+.cover-title {{
+  font-family: 'SubBold', 'Kanit', sans-serif; font-weight: 800; color: #FFFFFF; line-height: 1.16;
+  text-shadow: 0 10px 30px rgba(0, 0, 0, 0.75);
 }}
-.cover-land .cover-inner {{ padding: 80px 100px; flex-direction: row; }}
-.cover-port .cover-inner {{ padding: 140px 72px 120px 72px; flex-direction: column; justify-content: center; text-align: center; }}
-.cover-left {{ flex: 1; display: flex; flex-direction: column; gap: 24px; }}
-.cover-port .cover-left {{ align-items: center; flex: none; }}
-.cover-kicker {{
-  display: inline-block; padding: 10px 24px; border-radius: 999px;
-  background: rgba(56,189,248,0.18); border: 2px solid #38BDF8;
-  color: #E0F2FE; font-family: 'SubBold', sans-serif; font-size: 26px; width: fit-content;
+.cover-sub {{
+  font-family: 'SubMedium', sans-serif; font-size: 36px; line-height: 1.38; color: #E2E8F0;
+  text-shadow: 0 4px 16px rgba(0, 0, 0, 0.88);
 }}
-.cover-title {{ font-family: 'SubBold', sans-serif; color: #FFFFFF; line-height: 1.22; }}
-.cover-land .cover-title {{ font-size: 72px; }}
-.cover-port .cover-title {{ font-size: 64px; }}
-.cover-rule {{ width: 140px; height: 8px; border-radius: 5px; background: #FDE047; }}
-.cover-sub {{ font-size: 30px; color: #CBD5E1; line-height: 1.44; max-width: 820px; }}
-.cover-cta {{
-  margin-top: 8px; padding: 12px 26px; border-radius: 999px;
-  background: #FFFFFF; color: #0B2545; font-family: 'SubBold', sans-serif; font-size: 24px; width: fit-content;
-}}
-.cover-right {{ display: flex; align-items: flex-end; justify-content: center; }}
-.cover-land .cover-right {{ width: 640px; height: 680px; }}
-.cover-port .cover-right {{ width: 520px; height: 540px; margin-top: 12px; }}
-.cover-host {{ width: 100%; height: 100%; object-fit: contain; object-position: bottom center; filter: drop-shadow(0 24px 48px rgba(0,0,0,0.65)); }}
 
 {layout_css}
-.board-risk .wb-chip, .board-risk .wb-rule, .board-risk .wb-bullet {{ background: #9f341b; color: white; }}
-.board-risk .wb-row {{ border-left: 5px solid #c3532b; padding-left: 12px; }}
-.board-check .wb-chip, .board-check .wb-rule {{ background: #05634f; color: white; }}
-.board-check .wb-bullet {{ border-radius: 3px; background: white; border: 3px solid #05634f; }}
-.board-numbers .wb-stat-badge, .board-numbers .wb-stat-badge strong {{ background: #102d50; color: #fff3bc; font-variant-numeric: tabular-nums; }}
 </style>
 </head>
 <body>
 <div class="stage">
-  <div class="studio-bg"></div>
-  <div class="studio-shelves"></div>
-  <div class="studio-lamp"></div>
+  {''.join(scenes_html_parts)}
 
-  <div class="topbar">
-    <div class="brand-pill"><span class="brand-dot"></span>คิดให้คุ้ม</div>
-    <div id="chapterPill" class="chapter-pill">01/05 · เปิดเรื่อง</div>
-  </div>
-
-  <div class="panel-slot">
-    {''.join(scenes_html_parts)}
-  </div>
-
-  <div id="hostWrap" class="host-wrap">
-    {mascot_imgs_html}
+  <div class="brand-corner">
+    <div class="brand-wordmark">คิดให้คุ้ม<span class="brand-dot-y">.</span></div>
+    <div class="brand-cyan-bar"></div>
   </div>
 
   <div class="subtitle-wrap">
@@ -621,19 +697,16 @@ const TIMELINE = {timeline_json};
 const TOTAL_FRAMES = {total_frames};
 const COVER_FRAMES = {cover_frames};
 const coverEl = document.getElementById('coverOverlay');
-const chapterPill = document.getElementById('chapterPill');
 const subPill = document.getElementById('subtitlePill');
-const hostWrap = document.getElementById('hostWrap');
 const progressFill = document.getElementById('progressFill');
 const scenes = TIMELINE.map((_, i) => document.getElementById('scene_' + i));
-const hostImgs = Array.from(document.querySelectorAll('.host-img'));
 
 window.__renderFrame = function(frameIdx) {{
   const pct = Math.max(0, Math.min(100, (frameIdx / Math.max(1, TOTAL_FRAMES - 1)) * 100));
   progressFill.style.width = pct.toFixed(2) + '%';
 
   if (frameIdx < COVER_FRAMES) {{
-    coverEl.style.display = 'flex';
+    coverEl.style.display = 'block';
     subPill.style.display = 'none';
     return;
   }}
@@ -643,7 +716,6 @@ window.__renderFrame = function(frameIdx) {{
   for (let i = 0; i < TIMELINE.length; i++) {{
     if (frameIdx >= TIMELINE[i].startFrame) active = TIMELINE[i];
   }}
-  chapterPill.textContent = active.chapterText;
 
   scenes.forEach((sc, i) => {{
     if (!sc) return;
@@ -652,29 +724,27 @@ window.__renderFrame = function(frameIdx) {{
     if (isAct) {{
       const elapsed = Math.max(0, frameIdx - active.startFrame);
       const dur = Math.max(1, active.endFrame - active.startFrame);
+      const prog = Math.max(0, Math.min(1, elapsed / dur));
+      const bgImg = sc.querySelector('.bg-photo');
+      if (bgImg) {{
+        const zoom = 1.0 + prog * 0.06;
+        const driftY = (i % 2 === 0 ? -1 : 1) * prog * 14;
+        bgImg.style.transform = `scale(${{zoom.toFixed(4)}}) translateY(${{driftY.toFixed(1)}}px)`;
+      }}
       const reveals = sc.querySelectorAll('.reveal-item');
       reveals.forEach((el, rIdx) => {{
-        const startAt = rIdx * Math.min(16, Math.floor(dur * 0.20));
-        const t = Math.max(0, Math.min(1, (elapsed - startAt) / 14));
+        const startAt = rIdx * Math.min(12, Math.floor(dur * 0.14));
+        const t = Math.max(0, Math.min(1, (elapsed - startAt) / 10));
+        const isRot = el.classList.contains('tilt-neg');
+        const rot = el.classList.contains('receipt-card') ? ' rotate(-1.9deg)' :
+                    el.classList.contains('summary-sheet') ? ' rotate(-1.7deg)' :
+                    isRot ? ' rotate(-1.8deg)' : '';
         el.style.opacity = t.toFixed(2);
-        el.style.transform = `translateY(${{((1 - t) * 14).toFixed(1)}}px)`;
-        const marker = el.querySelector('.wb-marker');
-        if (marker) {{
-          const mT = Math.max(0, Math.min(1, (elapsed - startAt - 6) / 18));
-          marker.style.width = (mT * 100).toFixed(1) + '%';
-        }}
+        el.style.transform = `translateY(${{((1 - t) * 18).toFixed(1)}}px)${{rot}}`;
       }});
     }}
   }});
 
-  // Host avatar pose + subtle natural breathing motion
-  hostImgs.forEach((img) => {{
-    img.style.opacity = (img.id === 'host_' + active.pose) ? '1' : '0';
-  }});
-  const breatheY = Math.sin(frameIdx * 0.09) * 3.5;
-  hostWrap.style.transform = `translateY(${{breatheY.toFixed(2)}}px)`;
-
-  // Clean non-bouncing subtitles
   let subText = '';
   for (let k = 0; k < active.subtitles.length; k++) {{
     const s = active.subtitles[k];
@@ -715,14 +785,13 @@ def _build_steps_data(
         all_subs = split_subtitles_fn(beat.spoken_script, max_chars=sub_max_chars)
         mid_sub = max(1, len(all_subs) // 2) if len(all_subs) >= 2 else len(all_subs)
         sub_groups = [all_subs[:mid_sub], all_subs[mid_sub:]]
-        poses = _BEAT_POSES.get(beat.beat_id, ("explain", "pointing"))
-        # Two calm visual steps per beat (clean cut halfway)
+        # Keep each beat crisp with 1-2 clean visual phases
         fracs = (0.48, 0.52)
         for s_idx, frac in enumerate(fracs):
             step_dur = dur * frac
             step_start = cursor_sec
             step_end = cursor_sec + step_dur
-            mode = _choose_scene_mode(beat, topic.title, s_idx)
+            mode = _choose_scene_mode(beat, p_idx, total_pages, s_idx)
 
             subs = sub_groups[s_idx] or all_subs
             sub_spans: list[dict[str, Any]] = []
@@ -746,7 +815,6 @@ def _build_steps_data(
                 "stepIdx": s_idx,
                 "startFrame": int(round(step_start * RENDER_FPS)),
                 "endFrame": int(round(step_end * RENDER_FPS)),
-                "pose": poses[s_idx % len(poses)],
                 "mode": mode,
                 "subtitles": sub_spans,
             })
@@ -767,14 +835,13 @@ def render_studio_explainer(
     force_aspect: str | None = None,
     source_name: str = "คิดให้คุ้ม",
 ) -> tuple[Path, int, int, str, float]:
-    """Renders MikeDev115 TH-style Navy & Whiteboard Explainer MP4.
+    """Renders Full-Bleed Newsroom Yellow-Highlighter Explainer MP4.
 
     Returns ``(output_mp4, width, height, aspect_ratio, total_duration_sec)``.
     """
     from engine.whiteboard_renderer import (
         _generate_pencil_sfx,
         _load_font_css,
-        _load_mascot_data_uris,
         _probe_duration,
         _split_subtitles,
         find_chrome_executable,
@@ -783,7 +850,6 @@ def render_studio_explainer(
     work_dir.mkdir(parents=True, exist_ok=True)
     output_mp4.parent.mkdir(parents=True, exist_ok=True)
 
-    # 1. Concat beat audios & measure exact total duration
     concat_list = work_dir / "voice_concat.txt"
     beat_durs: list[float] = []
     with open(concat_list, "w", encoding="utf-8") as cf:
@@ -803,15 +869,13 @@ def render_studio_explainer(
     )
     total_dur = _probe_duration(voice_wav) + COVER_HOLD_SEC
 
-    # 2. Auto-select 9:16 (< 3 min) or 16:9 (>= 3 min)
     width, height, aspect = resolve_video_dimensions(total_dur, force_aspect=force_aspect)
     is_land = aspect == "16:9"
     logger.info(
-        "Studio aspect ratio selected: %s (%dx%d) for total duration %.1fs (threshold=%.0fs)",
-        aspect, width, height, total_dur, LONGFORM_THRESHOLD_SEC,
+        "Newsroom full-bleed aspect ratio: %s (%dx%d) for duration %.1fs",
+        aspect, width, height, total_dur,
     )
 
-    # 3. Build timeline & calm mixed audio
     steps_data, sfx_times = _build_steps_data(topic, beat_durs, COVER_HOLD_SEC, _split_subtitles, is_land)
 
     sfx_wav = work_dir / "studio_tick.wav"
@@ -830,7 +894,7 @@ def render_studio_explainer(
         filter_parts.append(f"[2:a]asplit={len(sfx_triggers)}{splits}")
         for i, ts in enumerate(sfx_triggers):
             delay_ms = max(0, int(ts * 1000))
-            filter_parts.append(f"[s{i}]adelay={delay_ms}|{delay_ms},volume=0.18[sd{i}]")
+            filter_parts.append(f"[s{i}]adelay={delay_ms}|{delay_ms},volume=0.16[sd{i}]")
             mix_inputs.append(f"[sd{i}]")
     filter_parts.append(
         f"{''.join(mix_inputs)}amix=inputs={len(mix_inputs)}:duration=first:normalize=0,alimiter=limit=0.95[aout]"
@@ -850,7 +914,6 @@ def render_studio_explainer(
     ])
     subprocess.run(mix_cmd, check=True)
 
-    # 4. Render frames via Playwright -> FFmpeg H.264 30fps
     total_frames = max(1, int(round(total_dur * RENDER_FPS)))
     cover_frames = int(round(COVER_HOLD_SEC * RENDER_FPS))
     html_doc = build_studio_html_document(
@@ -862,7 +925,6 @@ def render_studio_explainer(
         height=height,
         aspect=aspect,
         font_css=_load_font_css(),
-        mascots=_load_mascot_data_uris(),
         source_name=source_name,
     )
     html_path = work_dir / "studio_scene.html"
@@ -897,7 +959,7 @@ def render_studio_explainer(
                 page.evaluate("idx => window.__renderFrame(idx)", f)
                 proc.stdin.write(page.screenshot(type="jpeg", quality=90))
                 if f % 120 == 0 or f == total_frames - 1:
-                    logger.info("Studio render progress (%s): %d/%d frames", aspect, f + 1, total_frames)
+                    logger.info("Newsroom render progress (%s): %d/%d frames", aspect, f + 1, total_frames)
             browser.close()
     finally:
         proc.stdin.close()
@@ -907,10 +969,10 @@ def render_studio_explainer(
     if ret != 0:
         raise RuntimeError(f"FFmpeg encode failed ({ret}): {stderr_bytes.decode('utf-8', errors='replace')[-600:]}")
     if not output_mp4.is_file() or output_mp4.stat().st_size < 100_000:
-        raise RuntimeError(f"Studio explainer render failed for {output_mp4}")
+        raise RuntimeError(f"Newsroom render failed for {output_mp4}")
 
     logger.info(
-        "Verified Studio Explainer (%s %dx%d) created: %s (%d bytes, %.1fs)",
+        "Verified Full-Bleed Newsroom MP4 (%s %dx%d): %s (%d bytes, %.1fs)",
         aspect, width, height, output_mp4, output_mp4.stat().st_size, total_dur,
     )
     return output_mp4, width, height, aspect, total_dur
