@@ -133,9 +133,9 @@ def _pick_photo_for_beat(
     cache: dict[str, str],
 ) -> tuple[str, str]:
     """Returns ``(data_uri, source_label)`` for a full-bleed background photo, preferring variety."""
-    # 1. Explicit per-beat photo fetched by pipeline (skip on receipt/summary so clean studio photos always frame cards!)
+    # 1. Explicit per-beat photo fetched by pipeline (keep hook real-photo only; curated 9:16 photos frame mechanism/receipt/summary!)
     bid = str(getattr(beat, "beat_id", "") if beat else "").lower()
-    if beat and getattr(beat, "photo_path", None) and bid not in ("math", "checklist"):
+    if beat and getattr(beat, "photo_path", None) and bid not in ("mechanism", "math", "checklist"):
         bp = Path(beat.photo_path)
         if bp.is_file():
             key = str(bp.resolve())
@@ -364,7 +364,7 @@ def _build_cover_html(topic: Any, photo_uri: str, aspect: str) -> str:
     <div id="coverOverlay" class="cover-overlay {'cover-land' if aspect == '16:9' else 'cover-port'}">
       <div class="scene-bg">{bg_img}<div class="scrim scrim-hook"></div></div>
       <div class="cover-brand">
-        <div class="brand-wordmark">คิดให้คุ้ม<span class="brand-dot-y">.</span></div>
+        <div class="brand-wordmark">คิดให้คุ้ม<span class="brand-dot-y">.</span><span class="brand-tld">online</span></div>
         <div class="brand-cyan-bar"></div>
       </div>
       <div class="cover-body">
@@ -537,6 +537,7 @@ html, body {{
   text-shadow: 0 6px 20px rgba(0, 0, 0, 0.65);
 }}
 .brand-dot-y {{ color: #FFE600; }}
+.brand-tld {{ font-size: 0.72em; color: #E2E8F0; font-weight: 700; letter-spacing: 0.2px; }}
 .brand-cyan-bar {{ border-radius: 99px; background: #38BDF8; box-shadow: 0 4px 12px rgba(56, 189, 248, 0.45); }}
 
 /* Editorial foreground content */
@@ -682,7 +683,7 @@ html, body {{
   {''.join(scenes_html_parts)}
 
   <div class="brand-corner">
-    <div class="brand-wordmark">คิดให้คุ้ม<span class="brand-dot-y">.</span></div>
+    <div class="brand-wordmark">คิดให้คุ้ม<span class="brand-dot-y">.</span><span class="brand-tld">online</span></div>
     <div class="brand-cyan-bar"></div>
   </div>
 

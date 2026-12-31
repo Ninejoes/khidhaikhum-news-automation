@@ -1,3 +1,8 @@
+# ==============================================================================
+# [UNUSED / HIDDEN] Legacy 3D SVG visual scene generator.
+# No active module or workflow imports this file (replaced by engine/studio_renderer.py).
+# Kept archived in comments-only marker form; safe to delete later if confirmed unneeded.
+# ==============================================================================
 """Dynamic Visual Scene & Dramatic Cover Generator for KhidHaiKhum Reels.
 
 Provides:
