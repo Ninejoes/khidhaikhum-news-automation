@@ -221,25 +221,11 @@ def _infer_seo_hashtags(title: str, summary: str) -> list[str]:
 
 
 def build_seo_caption(title: str, summary: str, math_points: list[str], hashtags: list[str] | None = None) -> str:
-    """Builds a high-converting Facebook Reels SEO caption (link placed in 1st comment, max 5 hashtags)."""
+    """Keep the explanation and evidence together, without a promotional footer."""
     tags = hashtags or _infer_seo_hashtags(title, summary)
-    tag_str = " ".join(tags[:5])
-
-    points_str = "\n".join(f"• {p}" for p in math_points if p)
-    if not points_str:
-        points_str = "• ติดตามตัวเลขและความคุ้มค่าแบบเจาะลึกได้ในคลิปนี้"
-
-    hook_line = points[0] if (points := [p for p in math_points if p]) else summary.strip()[:90]
-    return (
-        f"🚨【{title.strip()}】\n"
-        f"💡 {hook_line} 👇\n\n"
-        f"{summary.strip()}\n\n"
-        f"🔍 ตัวเลขจริงที่ต้องรู้:\n"
-        f"{points_str}\n\n"
-        f"🔗 อยากคำนวณเลขของคุณเอง กดลิงก์เว็บในคอมเมนต์แรกได้เลยครับ 👇\n"
-        f"💬 กดติดตามเพจไว้ แล้วคอมเมนต์คุยกันด้านล่างได้เลยครับ\n\n"
-        f"{tag_str}"
-    )
+    facts = [str(p).strip() for p in math_points if p and str(p).strip() not in summary]
+    parts = [title.strip(), summary.strip(), "\n".join(f"• {p}" for p in dict.fromkeys(facts)), " ".join(tags[:3])]
+    return "\n\n".join(dict.fromkeys(p for p in parts if p))
 
 
 def _clean_headline_prefix(raw_title: str) -> str:
@@ -382,7 +368,7 @@ def deterministic_news_to_explainer(news_item: dict[str, Any]) -> ExplainerTopic
     check_spoken = _cap_spoken(
         f"สรุปมุมคิดให้คุ้ม 1. {c_warn_1} "
         f"2. จับตากรอบตัวเลข {num_highlight1} ก่อนตัดสินใจทางการเงิน "
-        f"อยากคำนวณเลขของคุณเอง กดลิงก์ที่หน้าโปรไฟล์ได้เลย แล้วคอมเมนต์แลกเปลี่ยนกันครับ",
+            "ก่อนตัดสินใจ ลองเทียบยอดรวมตลอดสัญญา รวมค่าธรรมเนียมและเงื่อนไขที่ต่างกันด้วยครับ",
         195,
     )
 
@@ -458,6 +444,9 @@ def call_gemini_json(system_prompt: str, user_prompt: str, api_key: str) -> dict
     """Calls Gemini API with multi-model fallback and 503 retry."""
     import time
 
+    angle = ("เปรียบเทียบต้นทุนรวมสองทางเลือก", "เล่าผ่านรายจ่ายครอบครัวหนึ่งรายการ", "ชี้เงื่อนไขที่ทำให้ผลเปลี่ยน")[datetime.now().toordinal() % 3]
+    system_prompt += (f"\nแนวเล่าเมื่อเหมาะกับข้อมูล {angle} ตั้งหัวข้อจากผลต่อคนกลุ่มใดกลุ่มหนึ่ง ใช้ภาพเปรียบเทียบหรือแผนภาพเหตุและผลตามเนื้อหา "
+                      "แยกข้อเท็จจริงจากมุมมองเพจ บอกว่ากระทบใคร เพราะอะไร และควรเช็กอะไร ระบุแหล่งและวันเมื่อมี ใช้เฉพาะตัวเลขต้นทาง แสดงหน่วย สูตรและสมมติฐานถ้าคำนวณ ห้ามแต่งราคา ห้ามฟันธงหรือชวนลงทุน แคปชันต้องจบในตัว ไม่ชวนคลิก กดติดตาม หรือคอมเมนต์ ใช้ไม่เกิน 3 แฮชแท็ก")
     payload = {
         "contents": [
             {
@@ -591,7 +580,7 @@ def build_evening_digest_explainer(
                 "mechanism (สรุปข่าวเศรษฐกิจเด่นที่ 1 + ผลกระทบจริง), "
                 "warning (สรุปข่าวเศรษฐกิจที่ 2 + จุดที่ต้องจับตา/ความเสี่ยง), "
                 "math (สรุปข่าวเศรษฐกิจที่ 3 + **คาดการณ์แนวโน้มสัปดาห์นี้** อย่างมีเหตุผล), "
-                "checklist (3 เช็กลิสต์เตรียมรับมือกับเงินของคุณวันนี้ + ชวนคอมเมนต์ถามมุมมอง & กดติดตาม). "
+                "checklist (3 เช็กลิสต์เตรียมรับมือกับเงินของคุณวันนี้). "
                 "ตอบเป็น JSON เท่านั้น: title, category, summary, caption (มี hashtags SEO ไม่เกิน 5 อัน ห้ามมี URL), beats[{beat_id,doodle_name,title,subtitle,callouts,spoken_script}]."
             )
             user_msg = f"มัดรวมข่าวเศรษฐกิจเช้านี้วันที่ {today_th} พร้อมคาดการณ์แบบมืออาชีพ:\n{stories_block}"
@@ -600,7 +589,7 @@ def build_evening_digest_explainer(
                 "คุณคือบรรณาธิการข่าวเพจ 'คิดให้คุ้ม - รู้ทันข่าว & ข่าวรอบโลก' หน้าที่คือสรุป 3 ข่าวร้อนแรงที่สุดของวัน (ทั้งข่าวไทย ข่าวด่วน และข่าวรอบโลก) "
                 "ให้เป็นคลิปสรุปยาว 2 - 2.5 นาที (280-360 คำ) แบ่งเป็น 5 Beats: hook (เปิด 3 ประเด็นร้อนแรงวันนี้ทันที ห้ามสวัสดี), "
                 "mechanism (เจาะข่าวแรงอันดับ 1 พร้อมข้อเท็จจริง/ตัวเลข), warning (เจาะข่าวแรงอันดับ 2 จุดต้องระวัง/ผลกระทบ), "
-                "math (เจาะข่าวแรงอันดับ 3 หรือข่าวรอบโลกที่ต้องรู้), checklist (สรุป 3 วิธีรับมือและรู้ทัน + ชวนกดติดตามและคอมเมนต์). "
+                "math (เจาะข่าวแรงอันดับ 3 หรือข่าวรอบโลกที่ต้องรู้), checklist (สรุป 3 วิธีรับมือและรู้ทัน). "
                 "ตั้ง title แบบ SEO น่าคลิก ตอบเป็น JSON เท่านั้นตามโครงสร้าง title, category, summary, caption, beats[{beat_id,doodle_name,title,subtitle,callouts,spoken_script}]."
             )
             user_msg = f"สรุป 3 ข่าวร้อนวันที่ {today_th}:\n{stories_block}"
