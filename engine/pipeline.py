@@ -20,6 +20,7 @@ from engine.explainer_script_generator import (
     ExplainerTopic,
     build_evening_digest_explainer,
     convert_news_to_explainer_topic,
+    ensure_five_seo_hashtags,
     generate_explainer_topic,
     get_scheduled_slot_topic,
 )
@@ -47,7 +48,9 @@ from engine.news_fetcher import (
     fetch_economy_news,
     fetch_general_hot_news,
     fetch_latest_news,
+    fetch_world_impact_news,
     is_duplicate_topic,
+    is_gold_price_news,
 )
 from engine.script_generator import ProcessedStory, generate_story_script
 from engine.video_renderer import render_full_video
@@ -100,7 +103,7 @@ def _prepare_discussion(item, history, publishing):
     from datetime import datetime
     from zoneinfo import ZoneInfo
     now = datetime.now(ZoneInfo("Asia/Bangkok"))
-    slots = [450,735,930,1170]
+    slots = [438, 739, 1064]  # 07:18, 12:19, 17:44 ICT
     slot = min(range(len(slots)), key=lambda n: abs(slots[n] - now.hour * 60 - now.minute))
     question = choices[(now.toordinal() + slot) % len(choices)]
     if any(mark in closing for mark in ("?", "？", "ไหม", "หรือเปล่า", "อย่างไรบ้าง", "ยังไงบ้าง")) or re.search(r"บทสวด|คาถา|อธิษฐาน", item.title + str(getattr(item, "category", ""))):
@@ -263,11 +266,11 @@ def run_explainer_pipeline(
                 except Exception as d1_err:
                     logger.warning("Failed querying Newsroom queue: %s", d1_err)
 
-            # Step B: Targeted 6-slot strategy:
-            # - 07:30 (morning_news): Bundle 3 real economy stories + professional forecast
-            # - 12:15 (midday_tool): Real-math calculator tools + viewer question (LRU rotation — never leak to unrelated RSS!)
-            # - 19:30 (evening_news): SEO equal-budget VS comparisons + choice question & follow CTA (LRU rotation)
-            # - 21:00 (night_qa): Personal finance Q&A / VS math + viewer question & follow CTA (LRU rotation)
+            # Step B: Strict 3-slot editorial separation (zero gold/finance spam!):
+            # - 07:18 (morning_news): 3 Thai economy/finance stories (gold/rates allowed ONCE/day ONLY in morning)
+            # - 12:19 (midday_tool): Practical Thai everyday money calculations & web tools (NO gold news!)
+            # - 17:44 (evening_world): 3 WORLD/geopolitics/tech/energy stories impacting Thailand (STRICTLY NO gold-price repeat!)
+            is_curated_slot = slot_kind in ("midday_tool", "evening_news", "night_qa")
             curated_priority = (
                 get_curated_slot_episode(slot_kind, posted_titles=posted_titles)
                 if is_curated_slot and not news_item_dict
@@ -279,16 +282,24 @@ def run_explainer_pipeline(
                 logger.info("Selected curated slot [%s]: %s", slot_kind, topic.title[:60])
             else:
                 evening_digest_items = []
-                is_digest_slot = slot_kind == "morning_news"
+                is_digest_slot = slot_kind in ("morning_news", "evening_world")
                 if not news_item_dict or is_digest_slot:
                     logger.info("Ranking live news [%s]...", slot_kind)
                     try:
                         if slot_kind == "morning_news":
                             rss_items = fetch_economy_news()
+                        elif slot_kind == "evening_world":
+                            rss_items = fetch_world_impact_news()
                         else:
-                            rss_items = fetch_latest_news()
+                            rss_items = [x for x in fetch_latest_news() if not is_gold_price_news(x)]
                         fresh_rss = [c for c in rss_items if not is_duplicate_topic(c.title, posted_titles)]
                         pool = fresh_rss or rss_items
+                        # Prefer candidates that carry a real news photograph URL
+                        pool = sorted(
+                            pool,
+                            key=lambda it: (1 if it.metadata.get("image_url") else 0, float(it.metadata.get("hot_score", 0.0))),
+                            reverse=True,
+                        )
                         if is_digest_slot and len(pool) >= 2:
                             picked: list = []
                             picked_titles: list[str] = []
@@ -298,11 +309,17 @@ def run_explainer_pipeline(
                             for cand in pool:
                                 if is_duplicate_topic(cand.title, picked_titles):
                                     continue
+                                if slot_kind == "evening_world" and is_gold_price_news(cand):
+                                    continue
                                 picked.append({
                                     "id": f"rss_{int(time.time())}_{len(picked)}",
                                     "title": cand.title,
                                     "summary": cand.summary,
-                                    "impact": "แนวโน้มเศรษฐกิจและผลกระทบต่อกระเป๋าตังค์คนไทย" if slot_kind == "morning_news" else "ประเด็นร้อนที่คนไทยต้องรู้ทันและเตรียมรับมือ",
+                                    "impact": (
+                                        "แนวโน้มเศรษฐกิจและผลกระทบต่อกระเป๋าตังค์คนไทย"
+                                        if slot_kind == "morning_news"
+                                        else "ข่าวรอบโลกและผลกระทบต่อเศรษฐกิจและชีวิตประจำวันคนไทย"
+                                    ),
                                     "script": cand.summary,
                                     "category": cand.category,
                                     "image_url": str(cand.metadata.get("image_url", "")),
@@ -334,18 +351,19 @@ def run_explainer_pipeline(
                             news_source_name = top_rss.source_name
                             news_source_url = top_rss.link
                             logger.info(
-                                "Selected hottest SEO news (score=%s): %s",
+                                "Selected hottest SEO news (score=%s, has_img=%s): %s",
                                 top_rss.metadata.get("hot_score", "?"),
+                                bool(top_rss.metadata.get("image_url")),
                                 top_rss.title[:55],
                             )
                     except Exception as rss_err:
                         logger.warning("Failed fetching live RSS news: %s", rss_err)
 
-            # Step C: Convert 3-story morning economy forecast / evening digest, single live news, OR curated fallback
+            # Step C: Convert 3-story morning economy forecast / evening world digest, single live news, OR curated fallback
             if "topic" in locals() and topic is not None:
                 pass
             elif is_digest_slot and len(evening_digest_items) >= 2:
-                d_mode = "morning_economy" if slot_kind == "morning_news" else "evening"
+                d_mode = "morning_economy" if slot_kind == "morning_news" else "world"
                 logger.info("Building 3-story digest [%s] mode=%s (%d stories)...", slot_kind, d_mode, len(evening_digest_items))
                 topic = build_evening_digest_explainer(evening_digest_items, api_key=gemini_key, digest_mode=d_mode)
             elif news_item_dict:
@@ -452,37 +470,35 @@ def run_explainer_pipeline(
             single_item = news_item_dict if not topic_prompt else None
 
             if len(digest_list) >= 2:
-                # 3-story digest: match EACH beat's real article photo directly to that beat's news story
+                # 3-story digest: attach EACH story's REAL news photo directly to its beat (hook/mechanism/warning/math/checklist)
                 story_slots = [
-                    ("hook", digest_list[0], "ข่าวเด่นอันดับ 1"),
-                    ("mechanism", digest_list[0], digest_list[0].get("title", "")[:28]),
-                    ("warning", digest_list[1], digest_list[1].get("title", "")[:28]),
-                    ("math", digest_list[2] if len(digest_list) >= 3 else digest_list[1], (digest_list[2] if len(digest_list) >= 3 else digest_list[1]).get("title", "")[:28]),
+                    ("hook", digest_list[0]),
+                    ("mechanism", digest_list[0]),
+                    ("warning", digest_list[1]),
+                    ("math", digest_list[2] if len(digest_list) >= 3 else digest_list[1]),
+                    ("checklist", digest_list[0]),
                 ]
                 downloaded_by_id: dict[str, CuratedPhoto] = {}
-                for idx, (beat_id_target, st_item, cap) in enumerate(story_slots, start=1):
+                for idx, (beat_id_target, st_item) in enumerate(story_slots, start=1):
                     st_key = str(st_item.get("id") or st_item.get("title") or idx)
                     st_src = ((st_item.get("sources") or [{}])[0]).get("name", "")
                     st_link = str(st_item.get("article_url") or ((st_item.get("sources") or [{}])[0]).get("url", ""))
                     st_img = str(st_item.get("image_url") or "")
-                    p: CuratedPhoto | None = None
-                    if beat_id_target == "mechanism" and st_key in downloaded_by_id:
-                        # Prefer a second distinct accurate topic photo for Story 1 mechanism if available
-                        q = _pick_photo_query_for_text(f"{st_item.get('title', '')} {st_item.get('category', '')}")
-                        p = search_wikimedia_photo(q, photos_dir, idx) or downloaded_by_id[st_key]
-                    else:
+                    p: CuratedPhoto | None = downloaded_by_id.get(st_key)
+                    if p is None:
                         p = download_article_photo(st_link, st_img, photos_dir, idx, source_name=st_src)
-                        if not p:
-                            q = _pick_photo_query_for_text(f"{st_item.get('title', '')} {st_item.get('category', '')}")
-                            p = search_wikimedia_photo(q, photos_dir, idx)
                         if p:
                             downloaded_by_id[st_key] = p
+                    if p is None:
+                        q = _pick_photo_query_for_text(f"{st_item.get('title', '')} {st_item.get('category', '')}")
+                        p = search_wikimedia_photo(q, photos_dir, idx)
                     if p:
                         curated_explainer_photos.append(p)
+                        credit_lbl = p.credit or (f"ภาพข่าว: {st_src}" if st_src else "ภาพข่าวจริง")
                         for b in topic.beats:
                             if b.beat_id == beat_id_target:
                                 b.photo_path = p.local_path
-                                b.photo_caption = cap or p.credit
+                                b.photo_caption = credit_lbl
                                 break
             else:
                 # Single-story / custom topic: prioritize real news article photo on hook, verified Wikipedia images on other beats
@@ -604,6 +620,7 @@ def run_explainer_pipeline(
                 lead += "\n\n" + topic.summary.strip()
             if news_source_name and news_source_name not in lead and news_source_name != "คิดให้คุ้ม (Original Explainer)":
                 lead += "\n\nแหล่งข้อมูลประกอบ • " + news_source_name
+            lead = ensure_five_seo_hashtags(lead, title=topic.title, summary=topic.summary, category=topic.category)
             explainer_story = ProcessedStory(
                 title=topic.title,
                 category=topic.category,

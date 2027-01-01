@@ -725,20 +725,19 @@ def get_afternoon_alert_topics() -> list[ExplainerTopic]:
 
 
 def get_scheduled_slot_kind(now_bkk: datetime | None = None) -> str:
-    """Return varied slot theme aligned with 07:30, 10:00, 12:15, 15:30, 19:30, 21:00 Asia/Bangkok."""
+    """Return varied slot theme aligned with Cloudflare slots 07:18, 12:19, 17:44 Asia/Bangkok.
+
+    - 07:18 (morning_news): Thai economy / gold / rates / cost of living (ONCE per day ONLY!)
+    - 12:19 (midday_tool): Practical everyday Thai money math & calculator tools (no gold spam!)
+    - 17:44 (evening_world): World news & global shifts impacting Thailand (strictly no gold-price repeat!)
+    """
     dt = now_bkk or datetime.now(ZoneInfo("Asia/Bangkok"))
     mins = dt.hour * 60 + dt.minute
-    if 5 * 60 <= mins < 9 * 60 + 30:
-        return "morning_news"      # 07:30 น. Reel มัดรวม 3 ข่าวเศรษฐกิจเช้า + คาดการณ์แบบมืออาชีพ
-    if 9 * 60 + 30 <= mins < 11 * 60 + 30:
-        return "morning_vs"        # 10:00 น. Photo Post ข่าวเศรษฐกิจสด + รูปจริง (ไม่ใช้เทมเพลตเดิมซ้ำ)
-    if 11 * 60 + 30 <= mins < 14 * 60 + 30:
-        return "midday_tool"       # 12:15 น. Reel เคสตัวเลขจริง/เครื่องมือเว็บ + ตั้งคำถามกับคนดู (LRU)
-    if 14 * 60 + 30 <= mins < 18 * 60:
-        return "afternoon_alert"   # 15:30 น. Photo Post ข่าวเด่นวันนี้ (ไม่เน้นเศรษฐกิจ) + เตือน/ชวนคอมเมนต์
-    if 18 * 60 <= mins < 20 * 60 + 15:
-        return "evening_news"      # 19:30 น. Reel SEO VS เปรียบเทียบงบเท่ากัน + ตั้งคำถามเลือกฝั่ง & กดติดตาม (LRU)
-    return "night_qa"              # 21:00 น. Reel Q&A การเงิน / VS ตัวเลขจริง + ชวนคอมเมนต์ (LRU)
+    if 5 * 60 <= mins < 10 * 60 + 30:
+        return "morning_news"      # 07:18 น. ข่าวเศรษฐกิจและการเงินไทยเช้าวันนี้ (ทองคำ/ดอกเบี้ย เฉพาะรอบเช้าเท่านั้น)
+    if 10 * 60 + 30 <= mins < 15 * 60 + 30:
+        return "midday_tool"       # 12:19 น. คำนวณตัวเลขจริงใกล้ตัว/เครื่องมือเว็บ (ไม่ซ้ำข่าวทอง)
+    return "evening_world"         # 17:44 น. ข่าวรอบโลก & เศรษฐกิจโลกที่กระทบคนไทย (ห้ามซ้ำราคาทอง!)
 
 
 def get_evening_vs_topics() -> list[ExplainerTopic]:

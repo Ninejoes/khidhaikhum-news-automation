@@ -125,6 +125,33 @@ def _strip_lead_bullet(text: str) -> str:
     return s
 
 
+def _is_usable_real_photo(path: Path) -> bool:
+    """Quickly rejects tiny icons, flat blank boxes, or low-contrast white diagram dumps while keeping real photos."""
+    try:
+        from PIL import Image
+        import numpy as np
+
+        with Image.open(path) as im:
+            w, h = im.size
+            if w < 420 or h < 240:
+                return False
+            # Reject extreme banner strips that crop badly in 9:16/16:9
+            ratio = w / float(max(1, h))
+            if ratio > 3.2 or ratio < 0.35:
+                return False
+            sample = np.asarray(im.convert("RGB").resize((64, 64)), dtype=np.float32)
+            # Reject mostly pure-white slide/table screenshots (>82% near-white pixels)
+            white_frac = float(np.mean((sample[:, :, 0] > 240) & (sample[:, :, 1] > 240) & (sample[:, :, 2] > 240)))
+            if white_frac > 0.82:
+                return False
+            # Reject flat solid placeholders
+            if float(np.std(sample)) < 14.0:
+                return False
+            return True
+    except Exception:
+        return False
+
+
 def _pick_photo_for_beat(
     beat: Any,
     topic: Any,
@@ -132,18 +159,17 @@ def _pick_photo_for_beat(
     used_names: set[str],
     cache: dict[str, str],
 ) -> tuple[str, str]:
-    """Returns ``(data_uri, source_label)`` for a full-bleed background photo, preferring variety."""
-    # 1. Explicit per-beat photo fetched by pipeline (keep hook real-photo only; curated 9:16 photos frame mechanism/receipt/summary!)
-    bid = str(getattr(beat, "beat_id", "") if beat else "").lower()
-    if beat and getattr(beat, "photo_path", None) and bid not in ("mechanism", "math", "checklist"):
+    """Returns ``(data_uri, source_label)`` preferring REAL fetched news article photos on EVERY beat."""
+    # 1. Explicit real article / curated news photo fetched by pipeline for THIS beat!
+    if beat and getattr(beat, "photo_path", None):
         bp = Path(beat.photo_path)
-        if bp.is_file():
+        if bp.is_file() and _is_usable_real_photo(bp):
             key = str(bp.resolve())
             if key not in cache:
                 cache[key] = _b64_image_data_uri(bp)
-            return cache[key], _clean_text(getattr(beat, "photo_caption", "") or "ภาพประกอบข่าว", 36)
+            return cache[key], _clean_text(getattr(beat, "photo_caption", "") or "ภาพข่าวจริง", 38)
 
-    # 2. Match curated 9:16 editorial photos from assets/illustrations/
+    # 2. Match curated 9:16 editorial photos from assets/illustrations/ only when no real article photo exists
     blob = " ".join([
         str(getattr(beat, "title", "") if beat else ""),
         str(getattr(beat, "subtitle", "") if beat else ""),

@@ -31,6 +31,30 @@ DEFAULT_FEEDS = [
         "category": "รู้ทันข่าวเด่นประเทศไทย",
     },
     {
+        "name": "BBC Thai (ข่าวโลก & ไทย)",
+        "url": "https://www.bbc.com/thai",
+        "rss": "https://feeds.bbci.co.uk/thai/rss.xml",
+        "category": "รู้ทันข่าวรอบโลก",
+    },
+    {
+        "name": "มติชน ต่างประเทศ",
+        "url": "https://www.matichon.co.th/foreign",
+        "rss": "https://www.matichon.co.th/foreign/feed",
+        "category": "รู้ทันข่าวรอบโลก",
+    },
+    {
+        "name": "ข่าวสด ต่างประเทศ",
+        "url": "https://www.khaosod.co.th/around-the-world-news",
+        "rss": "https://www.khaosod.co.th/around-the-world-news/feed",
+        "category": "รู้ทันข่าวรอบโลก",
+    },
+    {
+        "name": "ประชาชาติธุรกิจ ต่างประเทศ",
+        "url": "https://www.prachachat.net/world-news",
+        "rss": "https://www.prachachat.net/world-news/feed",
+        "category": "รู้ทันข่าวรอบโลก",
+    },
+    {
         "name": "Google News TH (World - รู้ทันข่าวรอบโลก)",
         "url": "https://news.google.com/topics/CAAqJggKIiBDQkFTRWdvSUwyMHZNRGx1YlY4U0F3SjBhQU0vQnlnQ2lnQVAB?hl=th&gl=TH&ceid=TH:th",
         "rss": "https://news.google.com/rss/headlines/section/topic/WORLD?hl=th&gl=TH&ceid=TH:th",
@@ -538,6 +562,58 @@ def fetch_economy_news() -> list[RawNewsItem]:
                 seen.add(key)
                 items.append(it)
     return items or fetch_latest_news()
+
+
+def is_gold_price_news(item: RawNewsItem) -> bool:
+    """True when a headline is primarily about daily gold prices (reserved for morning slot only)."""
+    blob = f"{item.title} {item.summary[:160]}".lower()
+    return any(k in blob for k in ("ราคาทอง", "ทองคำ", "ทองแท่ง", "รูปพรรณ", "สมาคมค้าทอง", "gold price", "xau", "ทองนิวยอร์ก"))
+
+
+_WORLD_IMPACT_KEYWORDS = (
+    "สหรัฐ", "อเมริกา", "จีน", "ญี่ปุ่น", "เกาหลี", "ยุโรป", "รัสเซีย", "ยูเครน", "อิสราเอล", "อิหร่าน",
+    "ตะวันออกกลาง", "ทรัมป์", "ไบเดน", "อาเซียน", "เวียดนาม", "มาเลเซีย", "สิงคโปร์", "อินโดนีเซีย",
+    "กัมพูชา", "เมียนมา", "ไต้หวัน", "อินเดีย", "เฟด", "fed", "น้ำมันโลก", "opec", "โอเปก",
+    "ภาษีสหรัฐ", "สงครามการค้า", "ส่งออก", "ซัพพลายเชน", "สงคราม", "โจมตี", "ระเบิด", "แผ่นดินไหว",
+    "พายุ", "ไต้ฝุ่น", "โลกร้อน", "ai", "เซมิคอนดักเตอร์", "ชิป", "openai", "google", "apple", "tesla",
+    "ค่าเงิน", "ดอลลาร์", "ท่องเที่ยวโลก", "สายการบิน", "องค์การอนามัย", "who", "un", "ต่างประเทศ", "ทั่วโลก", "รอบโลก",
+)
+
+
+def fetch_world_impact_news() -> list[RawNewsItem]:
+    """Fetch & rank live WORLD news impacting Thailand (geopolitics, trade, energy, tech, ASEAN).
+
+    Explicitly excludes repeated daily gold-price headlines so evening clips never feel like spam.
+    """
+    world_feeds = [f for f in DEFAULT_FEEDS if f["category"] in ("รู้ทันข่าวรอบโลก", "รู้ทันข่าวเด่นประเทศไทย")]
+    items: list[RawNewsItem] = []
+    seen: set[str] = set()
+    for feed in world_feeds:
+        for it in fetch_news_from_rss(feed["rss"], feed["name"], feed["category"]):
+            key = _normalize_title_key(it.title)
+            if not key or key in seen:
+                continue
+            # Strictly block gold price spam from evening world slot
+            if is_gold_price_news(it):
+                continue
+            blob = f"{it.title} {it.summary}".lower()
+            is_world = feed["category"] == "รู้ทันข่าวรอบโลก" or any(kw in blob for kw in _WORLD_IMPACT_KEYWORDS)
+            if not is_world:
+                continue
+            seen.add(key)
+            # Boost items with real news photos + direct Thailand impact mentions
+            boost = 0.0
+            if it.metadata.get("image_url"):
+                boost += 5.0
+            if any(k in blob for k in ("ไทย", "อาเซียน", "บาท", "น้ำมัน", "ภาษี", "ส่งออก", "ค่าครองชีพ", "ผู้บริโภค", "ท่องเที่ยว", "ai", "ชิป")):
+                boost += 4.5
+            it.metadata["hot_score"] = round(float(it.metadata.get("hot_score", 0.0)) + boost, 2)
+            items.append(it)
+    items.sort(key=lambda x: float(x.metadata.get("hot_score", 0.0)), reverse=True)
+    if items:
+        return items
+    # Safe non-gold fallback from general news
+    return [it for it in fetch_latest_news() if not is_gold_price_news(it)] or fetch_latest_news()
 
 
 def fetch_general_hot_news() -> list[RawNewsItem]:

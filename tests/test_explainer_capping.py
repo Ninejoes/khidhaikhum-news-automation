@@ -58,20 +58,17 @@ class ExplainerCappingTests(unittest.TestCase):
         from engine.slot_topics import get_curated_slot_episode, get_scheduled_slot_kind
 
         tz = ZoneInfo("Asia/Bangkok")
-        self.assertEqual(get_scheduled_slot_kind(datetime(2026, 12, 8, 7, 30, tzinfo=tz)), "morning_news")
-        self.assertEqual(get_scheduled_slot_kind(datetime(2026, 12, 8, 10, 0, tzinfo=tz)), "morning_vs")
-        self.assertEqual(get_scheduled_slot_kind(datetime(2026, 12, 8, 12, 15, tzinfo=tz)), "midday_tool")
-        self.assertEqual(get_scheduled_slot_kind(datetime(2026, 12, 8, 15, 30, tzinfo=tz)), "afternoon_alert")
-        self.assertEqual(get_scheduled_slot_kind(datetime(2026, 12, 8, 19, 30, tzinfo=tz)), "evening_news")
-        self.assertEqual(get_scheduled_slot_kind(datetime(2026, 12, 8, 21, 0, tzinfo=tz)), "night_qa")
-        self.assertIsNotNone(get_curated_slot_episode("morning_vs"))
-        self.assertIsNotNone(get_curated_slot_episode("afternoon_alert"))
+        self.assertEqual(get_scheduled_slot_kind(datetime(2026, 12, 8, 7, 18, tzinfo=tz)), "morning_news")
+        self.assertEqual(get_scheduled_slot_kind(datetime(2026, 12, 8, 12, 19, tzinfo=tz)), "midday_tool")
+        self.assertEqual(get_scheduled_slot_kind(datetime(2026, 12, 8, 17, 44, tzinfo=tz)), "evening_world")
+        self.assertIsNotNone(get_curated_slot_episode("midday_tool"))
+        self.assertIsNotNone(get_curated_slot_episode("evening_news"))
 
         tags = _infer_seo_hashtags("ราคาทองคำ ดอกเบี้ย กนง รีไฟแนนซ์บ้าน ภาษี", "ค่าครองชีพ น้ำมัน")
-        self.assertLessEqual(len(tags), 5)
+        self.assertEqual(len(tags), 5)
         cap = build_seo_caption("หัวข้อ", "สรุป", ["• ข้อ 1"], tags)
         self.assertNotIn("http", cap.lower())
-        self.assertIn("คอมเมนต์แรก", cap)
+        self.assertEqual(len([x for x in cap.split() if x.startswith("#")]), 5)
 
         ok = MagicMock(ok=True, status_code=200)
         ok.json.return_value = {"id": "c_123"}
@@ -213,9 +210,10 @@ class ExplainerCappingTests(unittest.TestCase):
                 source_name="คิดให้คุ้ม",
             )
             self.assertIn(f"width: {w}px; height: {h}px;", doc)
-            self.assertIn("whiteboard-card", doc)
-            self.assertIn("split-card", doc)
-            self.assertIn("source-pill", doc)
+            self.assertIn("คิดให้คุ้ม", doc)
+            self.assertIn("online", doc)
+            self.assertIn("yellow-banner", doc)
+            self.assertIn("receipt-card", doc)
 
 
 if __name__ == "__main__":
