@@ -520,39 +520,40 @@ html, body {{
 .scene-layer {{ position: absolute; inset: 0; opacity: 0; overflow: hidden; }}
 .scene-bg {{ position: absolute; inset: 0; z-index: 1; overflow: hidden; background: #060D1A; }}
 .bg-photo {{
-  position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center;
+  position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center 22%;
   transform-origin: center center; filter: contrast(1.06) saturate(1.08);
 }}
 
-/* Editorial dark navy-slate scrims keeping top headlines razor sharp and lower photo vibrant */
+/* Editorial dark navy scrims: crisp dark top for headlines, open middle/bottom so REAL news photo shines! */
 .scrim {{ position: absolute; inset: 0; z-index: 2; }}
 .scrim-hook {{
   background: linear-gradient(180deg,
-    rgba(6, 13, 26, 0.94) 0%,
-    rgba(8, 18, 36, 0.78) 38%,
-    rgba(8, 18, 36, 0.16) 66%,
-    rgba(6, 13, 26, 0.84) 100%);
+    rgba(6, 13, 26, 0.90) 0%,
+    rgba(8, 18, 36, 0.62) 32%,
+    rgba(8, 18, 36, 0.04) 56%,
+    rgba(8, 18, 36, 0.08) 78%,
+    rgba(6, 13, 26, 0.78) 100%);
 }}
 .scrim-context {{
   background: linear-gradient(180deg,
-    rgba(6, 13, 26, 0.92) 0%,
-    rgba(8, 18, 36, 0.74) 36%,
-    rgba(8, 18, 36, 0.10) 64%,
-    rgba(6, 13, 26, 0.86) 100%);
+    rgba(6, 13, 26, 0.88) 0%,
+    rgba(8, 18, 36, 0.56) 30%,
+    rgba(8, 18, 36, 0.04) 55%,
+    rgba(6, 13, 26, 0.76) 100%);
 }}
 .scrim-receipt {{
   background: linear-gradient(180deg,
-    rgba(4, 15, 36, 0.97) 0%,
-    rgba(6, 22, 50, 0.90) 48%,
-    rgba(8, 18, 36, 0.36) 76%,
-    rgba(6, 13, 26, 0.90) 100%);
+    rgba(4, 15, 36, 0.92) 0%,
+    rgba(6, 22, 50, 0.68) 38%,
+    rgba(8, 18, 36, 0.14) 68%,
+    rgba(6, 13, 26, 0.82) 100%);
 }}
 .scrim-summary {{
   background: linear-gradient(180deg,
-    rgba(6, 13, 26, 0.94) 0%,
-    rgba(8, 18, 36, 0.72) 44%,
-    rgba(8, 18, 36, 0.56) 72%,
-    rgba(6, 13, 26, 0.92) 100%);
+    rgba(6, 13, 26, 0.90) 0%,
+    rgba(8, 18, 36, 0.58) 36%,
+    rgba(8, 18, 36, 0.18) 66%,
+    rgba(6, 13, 26, 0.82) 100%);
 }}
 
 /* Top-left brand mark: คิดให้คุ้ม. + cyan underline */
